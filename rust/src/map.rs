@@ -8,7 +8,9 @@
 //! cell within 1.41:1 over the sphere. Faces meet at seams, which `cube_cell` resolves by
 //! re-projecting the direction of the cell it was asked for.
 
+use std::collections::HashMap;
 use std::f32::consts::PI;
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Weight below which a cell counts as unseen.
 pub const W_MIN: f32 = 0.1;
@@ -16,6 +18,9 @@ pub const W_MIN: f32 = 0.1;
 pub const W_SAT: f32 = 3.0;
 /// Cap on the accumulated map's weights, so that it keeps adapting.
 pub const W_MAX: f32 = 50.0;
+/// Cells past a face's edge that a read can reach: a bilinear read's 4x4 gradient patch
+/// starts up to two cells before the face and ends up to two after it.
+const APRON: i32 = 2;
 /// Cells kept around the current view when forgetting the rest of the map.
 pub const FORGET_MARGIN: usize = 1;
 
@@ -89,6 +94,14 @@ fn atan_unit(z: f32) -> f32 {
     if z < 0.0 { -r } else { r }
 }
 
+/// `x.floor()` for `|x| < 2^31`, without the libm call that baseline x86-64 (no SSE4.1
+/// `roundss`) makes of it: every map read and splat takes two.
+#[inline]
+fn floor(x: f32) -> f32 {
+    let t = x as i32 as f32;
+    if t > x { t - 1.0 } else { t }
+}
+
 /// Cells touched by the current frame's splat: a mask plus the list of indices, so that
 /// per-frame bookkeeping stays proportional to the view rather than to the whole map.
 pub struct Touched {
@@ -126,6 +139,62 @@ pub struct Map {
     pub n: usize,
     pub mean: Vec<f32>,
     pub weight: Vec<f32>,
+    /// `seam_table(n)`.
+    seams: Arc<[u32]>,
+}
+
+/// Flat index of cell `(col, row)` of `face`, re-projecting the direction of a cell off
+/// the face onto the face it lies on.
+///
+/// At a cube corner the fourth neighbor does not exist and this lands on one of the
+/// other three.
+fn reproject_cell(n: usize, face: usize, col: i32, row: i32) -> usize {
+    let ni = n as i32;
+    let size = n as f32;
+    let s = eac_inv(2.0 * (col as f32 + 0.5) / size - 1.0);
+    let t = eac_inv(1.0 - 2.0 * (row as f32 + 0.5) / size);
+    let p = face_direction(face, s, t);
+    // `Map::project`, which needs no map.
+    let face2 = face_of(p);
+    let (f, r, up) = FACES[face2];
+    let d = dot(p, f);
+    let (s2, t2) = (eac(dot(p, r) / d), eac(dot(p, up) / d));
+    let (u, v) = (
+        0.5 * (s2 + 1.0) * size,
+        (face2 as f32) * size + 0.5 * (1.0 - t2) * size,
+    );
+    let f2 = ((v as i32) / ni).clamp(0, 5);
+    let c2 = (u as i32).clamp(0, ni - 1);
+    let r2 = (v as i32 - f2 * ni).clamp(0, ni - 1);
+    ((f2 * ni + r2) * ni + c2) as usize
+}
+
+/// `reproject_cell` for every cell within `APRON` of each face of a map with `n` cells
+/// a side, as `(6, n + 2 APRON, n + 2 APRON)`, shared by every map of that size.
+///
+/// Re-projecting costs two `tan` and two `atan`, and the 4x4 patch of a read near a
+/// seam needs up to sixteen of them; a solve reads near seams on every frame.
+fn seam_table(n: usize) -> Arc<[u32]> {
+    static TABLES: OnceLock<Mutex<HashMap<usize, Arc<[u32]>>>> = OnceLock::new();
+    let mut tables = TABLES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    tables
+        .entry(n)
+        .or_insert_with(|| {
+            let side = n as i32 + 2 * APRON;
+            let mut table = Vec::with_capacity(6 * (side * side) as usize);
+            for face in 0..6 {
+                for row in -APRON..n as i32 + APRON {
+                    for col in -APRON..n as i32 + APRON {
+                        table.push(reproject_cell(n, face, col, row) as u32);
+                    }
+                }
+            }
+            table.into()
+        })
+        .clone()
 }
 
 pub struct Sample {
@@ -141,6 +210,7 @@ impl Map {
             n,
             mean: vec![0.0; 6 * n * n],
             weight: vec![0.0; 6 * n * n],
+            seams: seam_table(n),
         }
     }
 
@@ -190,22 +260,21 @@ impl Map {
     /// the face.
     ///
     /// Off the face it re-projects the direction of the requested cell rather than
-    /// consulting an edge table, so it cannot disagree with `project`. At a cube corner the
-    /// fourth neighbor does not exist and this lands on one of the other three.
+    /// consulting an edge table, so it cannot disagree with `project`; the re-projections
+    /// within reach of a read are looked up in `seam_table`.
     #[inline]
     fn cube_cell(&self, face: usize, col: i32, row: i32) -> usize {
         let n = self.n as i32;
         if col >= 0 && col < n && row >= 0 && row < n {
             return (face * self.n + row as usize) * self.n + col as usize;
         }
-        let size = n as f32;
-        let s = eac_inv(2.0 * (col as f32 + 0.5) / size - 1.0);
-        let t = eac_inv(1.0 - 2.0 * (row as f32 + 0.5) / size);
-        let (u, v) = self.project(face_direction(face, s, t));
-        let f2 = ((v as i32) / n).clamp(0, 5);
-        let c2 = (u as i32).clamp(0, n - 1);
-        let r2 = (v as i32 - f2 * n).clamp(0, n - 1);
-        ((f2 * n + r2) * n + c2) as usize
+        let side = n + 2 * APRON;
+        let (c, r) = (col + APRON, row + APRON);
+        if c >= 0 && c < side && r >= 0 && r < side {
+            return self.seams[(face * side as usize + r as usize) * side as usize + c as usize]
+                as usize;
+        }
+        reproject_cell(self.n, face, col, row)
     }
 
     /// Face, top-left tap `(col, row)` and fractional position of a bilinear read at
@@ -216,7 +285,7 @@ impl Map {
         let face = ((v as i32) / n).clamp(0, 5);
         let uc = u - 0.5;
         let vc = v - 0.5 - (face * n) as f32;
-        let (u0, v0) = (uc.floor(), vc.floor());
+        let (u0, v0) = (floor(uc), floor(vc));
         (face as usize, u0 as i32, v0 as i32, uc - u0, vc - v0)
     }
 
