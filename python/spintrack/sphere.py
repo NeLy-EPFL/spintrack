@@ -18,9 +18,12 @@ from spintrack.geometry import normalize, rotation_between
 
 # Anti-aliasing of the window remap, as the standard deviation of a Gaussian in units of
 # the decimation (source pixels per window pixel): bilinear sampling at a decimation of
-# several pixels aliases the surface texture. It is applied as one `cv2.pyrDown` and a
-# Gaussian on the half-size image, a quarter of the cost of the full-size Gaussian.
+# several pixels aliases the surface texture. It is applied as `cv2.pyrDown` halvings
+# and a Gaussian on the reduced image, which costs a fraction of the full-size Gaussian.
 PREFILTER_SIGMA = 0.5
+# The pyramid may contribute at most this share of the blur's variance; the Gaussian
+# does the rest, so the blur stays close to a Gaussian.
+PREFILTER_PYRAMID_SHARE = 0.25
 # Below this decimation there is nothing to alias, so the filter is skipped.
 PREFILTER_MIN_DECIMATION = 2.0
 
@@ -178,8 +181,8 @@ class WindowGeometry:
     map_x_small: np.ndarray | None = None
     map_y_small: np.ndarray | None = None
     # Source rows and columns the pre-filter reads, `(y0, y1, x0, x1)`: the ball's
-    # bounding box plus the filter's reach, with an even origin so `pyrDown` keeps
-    # phase.
+    # bounding box plus the filter's reach, with an origin on the coarsest level's
+    # lattice so `pyrDown` keeps phase.
     crop: tuple[int, int, int, int] | None = None
     # (N,) float32 cosine between each masked pixel's surface normal and its line of
     # sight: 1 where the camera sees the surface head-on, 0 at the limb.
@@ -209,28 +212,41 @@ class WindowGeometry:
             small = cv2.GaussianBlur(small, (0, 0), self.top_up_sigma)
         # Set by `window_geometry` along with `levels` and `top_up_sigma`.
         assert self.map_x_small is not None and self.map_y_small is not None
+        # The reduced image's last row and column can fall short of the frame's edge,
+        # where a ball cut off by the frame still has masked-in pixels: those reads are
+        # clamped rather than blended with black.
         return cv2.remap(
             small,
             self.map_x_small,
             self.map_y_small,
             cv2.INTER_LINEAR,
-            borderMode=cv2.BORDER_CONSTANT,
+            borderMode=cv2.BORDER_REPLICATE,
         )
 
 
 def prefilter_plan(decimation: float, sigma: float) -> tuple[int, float]:
     """Pyramid levels and top-up Gaussian (reduced-image px) for a blur of `sigma`.
 
-    `sigma` is in units of the decimation. One `cv2.pyrDown` contributes a variance of
-    one source pixel squared; the remainder of the target variance is a Gaussian on the
-    half-size image. The pyramid's alignment is exact: output pixel `j` is centered on
-    input pixel `2 j`, so a map in source pixel indices is divided by two.
+    `sigma` is in units of the decimation. The `k`-th `cv2.pyrDown` contributes a
+    variance of one pixel squared of its input, `4^k` source pixels squared. There is
+    always one halving when the blur reaches a pixel, and more while the pyramid's
+    variance stays under `PREFILTER_PYRAMID_SHARE` of the target; the remainder is a
+    Gaussian on the reduced image. The pyramid's alignment is exact: output pixel `j`
+    is centered on input pixel `2 j`, so a map in source pixel indices is divided by
+    `2^levels`.
     """
     if sigma <= 0.0 or decimation < PREFILTER_MIN_DECIMATION:
         return 0, 0.0
     target = (sigma * decimation) ** 2
     levels = 1 if target >= 1.0 else 0
-    remainder = np.sqrt(max(target - levels, 0.0)) / 2.0**levels
+
+    # The variance of `levels` halvings, in source pixels squared: sum of 4^k.
+    def pyramid(levels: int) -> float:
+        return (4.0**levels - 1.0) / 3.0
+
+    while levels and pyramid(levels + 1) <= PREFILTER_PYRAMID_SHARE * target:
+        levels += 1
+    remainder = np.sqrt(max(target - pyramid(levels), 0.0)) / 2.0**levels
     return levels, float(remainder) if remainder >= 0.3 else 0.0
 
 
@@ -280,8 +296,10 @@ def window_geometry(
     if levels or top_up:
         inside = np.isfinite(map_x) & np.isfinite(map_y)
         reach = int(np.ceil(4.0 * prefilter * decimation)) + 4
-        x0 = max(int(np.floor(map_x[inside].min())) - reach, 0) & ~1
-        y0 = max(int(np.floor(map_y[inside].min())) - reach, 0) & ~1
+        # An origin on the coarsest level's lattice keeps every halving in phase.
+        align = ~(2 ** max(levels, 1) - 1)
+        x0 = max(int(np.floor(map_x[inside].min())) - reach, 0) & align
+        y0 = max(int(np.floor(map_y[inside].min())) - reach, 0) & align
         x1 = min(int(np.ceil(map_x[inside].max())) + reach, camera.width)
         y1 = min(int(np.ceil(map_y[inside].max())) + reach, camera.height)
         crop = (y0, y1, x0, x1)
