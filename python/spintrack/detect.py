@@ -21,6 +21,8 @@ import cv2
 import numpy as np
 from numpy.typing import ArrayLike
 
+from spintrack import _core
+
 log = logging.getLogger("spintrack")
 
 N_RAYS = 360
@@ -321,6 +323,12 @@ def _sample(image, cx, cy, dx, dy) -> np.ndarray:
     ).astype(np.float32)
 
 
+# The radial derivative `_edges` takes: a derivative of Gaussian one pixel wide, so
+# that neighboring samples share pixels.
+_EDGE_T = np.arange(-3.0, 3.0 + RADIAL_STEP, RADIAL_STEP)
+_EDGE_KERNEL = (-_EDGE_T * np.exp(-0.5 * _EDGE_T * _EDGE_T)).astype(np.float32)[None]
+
+
 def _edges(profile, radii, polarity):
     """Sub-pixel rim radius of each ray of a polar profile, its strength, and validity.
 
@@ -328,10 +336,8 @@ def _edges(profile, radii, polarity):
     best edge, so an interior blob edge cannot win, and taking a maximum rather than a
     half-maximum crossing does not put every rim point outside the edge.
     """
-    # A derivative of Gaussian one pixel wide: neighboring samples share pixels.
-    t = np.arange(-3.0, 3.0 + RADIAL_STEP, RADIAL_STEP)
-    kernel = (-t * np.exp(-0.5 * t * t)).astype(np.float32)
-    grad = polarity * cv2.filter2D(profile, -1, kernel.reshape(1, -1))
+    # The sign is folded into the kernel, which negates every product exactly.
+    grad = cv2.filter2D(profile, -1, np.float32(polarity) * _EDGE_KERNEL)
     peak = grad.max(axis=1)
     strong = np.zeros(grad.shape, bool)
     inner = grad[:, 1:-1]
@@ -599,32 +605,28 @@ def _fit_fixed_cut(pts, center, r, cut, band=None, free_radius=False, rounds=8):
     """Tukey-weighted circle fit with a fixed cut, the radius held unless `free_radius`.
 
     With the radius held, `sum w_i (|p_i - c| - r)^2` has the fixed point
-    `c = mean_w(p_i - r u_i)`, `u_i` the unit vector from `c` to `p_i`. Given `band`,
-    the cut anneals from twice the band down to `cut`, so a seed up to a band off still
-    converges. Returns `(center, r, weights, residuals)`.
+    `c = mean_w(p_i - r u_i)`, `u_i` the unit vector from `c` to `p_i`; a free radius
+    refits the circle algebraically (as `fit_circle`) on each round's weights. Given
+    `band`, the cut anneals from twice the band down to `cut`, so a seed up to a band
+    off still converges. Returns `(center, r, weights, residuals)`. The loop runs in
+    the compiled core: it is most of a look's cost in numpy.
     """
-    weights = np.ones(len(pts))
-    d = np.zeros(len(pts))
-    for k in range(rounds):
-        delta = pts - center
-        dist = np.hypot(delta[:, 0], delta[:, 1])
-        d = dist - r
-        cut = float(cut)
-        cuts = max(cut, 2.0 * float(band) / 2**k if band else 0.0)
-        weights = (1.0 - np.clip(d / cuts, -1.0, 1.0) ** 2) ** 2
-        unit = delta / np.maximum(dist, 1e-9)[:, None]
-        total = float(weights.sum())
-        if total <= 0:
-            break
-        before = center
-        if free_radius:
-            cx, cy, r = fit_circle(pts, weights)
-            center = np.array([cx, cy])
-        else:
-            center = (weights[:, None] * (pts - r * unit)).sum(0) / total
-        if cuts == cut and np.hypot(*(center - before)) < 1e-6:
-            break
-    return center, r, weights, d
+    pts = np.asarray(pts, dtype=np.float64)
+    try:
+        cx, cy, r, weights, d = _core.fit_fixed_cut(
+            np.ascontiguousarray(pts[:, 0]),
+            np.ascontiguousarray(pts[:, 1]),
+            float(center[0]),
+            float(center[1]),
+            float(r),
+            float(cut),
+            float(band) if band else 0.0,
+            free_radius,
+            rounds,
+        )
+    except ValueError as exc:
+        raise DetectionError(str(exc)) from None
+    return np.array([cx, cy]), r, weights, d
 
 
 class RimLook:

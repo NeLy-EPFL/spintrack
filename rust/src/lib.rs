@@ -8,12 +8,13 @@
 
 mod geom;
 mod map;
+mod rim;
 mod solve;
 
 use geom::{Mat3, mul3_f32, to_f32, transpose};
 use map::{Map, Touched, W_MAX, W_MIN, W_SAT, box_blur};
 use numpy::ndarray::Array2;
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use solve::{Level, MAX_ITER, SolveOutput};
@@ -491,9 +492,50 @@ fn quat_to_mat(q: [f64; 4]) -> Mat3 {
     ]
 }
 
+/// The rim look's robust circle fit; see `spintrack.detect._fit_fixed_cut`.
+///
+/// Returns `(cx, cy, r, weights, residuals)`; `band` 0 skips the annealed cut.
+#[pyfunction]
+#[pyo3(signature = (x, y, cx, cy, r, cut, band=0.0, free_radius=false, rounds=8))]
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::type_complexity)]
+fn fit_fixed_cut<'py>(
+    py: Python<'py>,
+    x: PyReadonlyArray1<f64>,
+    y: PyReadonlyArray1<f64>,
+    cx: f64,
+    cy: f64,
+    r: f64,
+    cut: f64,
+    band: f64,
+    free_radius: bool,
+    rounds: u32,
+) -> PyResult<(
+    f64,
+    f64,
+    f64,
+    Bound<'py, PyArray1<f64>>,
+    Bound<'py, PyArray1<f64>>,
+)> {
+    let (x, y) = (x.as_slice()?, y.as_slice()?);
+    if x.len() != y.len() {
+        return Err(PyValueError::new_err("x and y must have the same length"));
+    }
+    let fit = rim::fit_fixed_cut(x, y, (cx, cy), r, cut, band, free_radius, rounds)
+        .ok_or_else(|| PyValueError::new_err("degenerate circle fit"))?;
+    Ok((
+        fit.cx,
+        fit.cy,
+        fit.r,
+        fit.weights.into_pyarray(py),
+        fit.residuals.into_pyarray(py),
+    ))
+}
+
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(core_version, m)?)?;
+    m.add_function(wrap_pyfunction!(fit_fixed_cut, m)?)?;
     m.add_class::<Engine>()?;
     m.add_class::<SolveResult>()?;
     // The solver constants the Python state machine reasons with.

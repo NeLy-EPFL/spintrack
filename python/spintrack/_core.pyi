@@ -6,6 +6,17 @@ MAX_ITER: int
 TOL: float
 
 def core_version() -> str: ...
+def fit_fixed_cut(
+    x: NDArray[np.float64],
+    y: NDArray[np.float64],
+    cx: float,
+    cy: float,
+    r: float,
+    cut: float,
+    band: float = 0.0,
+    free_radius: bool = False,
+    rounds: int = 8,
+) -> tuple[float, float, float, NDArray[np.float64], NDArray[np.float64]]: ...
 
 class SolveResult:
     w: list[float]
