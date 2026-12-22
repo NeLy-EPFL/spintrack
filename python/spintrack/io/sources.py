@@ -9,6 +9,7 @@ way in, so the tracker never sees color.
 from __future__ import annotations
 
 import datetime as _dt
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,6 +62,10 @@ class VideoSource:
 
     def __init__(self, path: str | Path):
         self._path = str(path)
+        # Decoding a video that is closed, or being closed by another thread, crashes
+        # the interpreter: `close` waits for the frame being read, and then none is.
+        self._decoding = threading.Lock()
+        self._closed = False
         try:
             self._container = av.open(self._path)
         except av.error.FFmpegError as exc:
@@ -109,6 +114,7 @@ class VideoSource:
 
         Frames are numbered from their timestamps, which assumes a constant rate.
         """
+        self._check_open()
         if self.fps <= 0:
             raise OSError("cannot seek in a video with no frame rate")
         self._pending = None
@@ -158,9 +164,11 @@ class VideoSource:
             yield from stream.codec_context.decode(packet)
 
     def read(self) -> Frame | None:
-        frame, self._pending = self._pending, None
-        if frame is None:
-            frame = next(self._frames, None)
+        with self._decoding:
+            self._check_open()
+            frame, self._pending = self._pending, None
+            if frame is None:
+                frame = next(self._frames, None)
         if frame is None:
             return None
         if self._by_count:
@@ -175,7 +183,13 @@ class VideoSource:
         return out
 
     def close(self) -> None:
-        self._container.close()
+        with self._decoding:
+            self._closed = True
+            self._container.close()
+
+    def _check_open(self) -> None:
+        if self._closed:
+            raise ValueError(f"{self._path} is closed")
 
     def __iter__(self):
         while (frame := self.read()) is not None:

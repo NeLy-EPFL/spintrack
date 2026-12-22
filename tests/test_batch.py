@@ -5,6 +5,8 @@ import logging
 import os
 import signal
 import socket
+import subprocess
+import sys
 import time
 import wave
 from pathlib import Path
@@ -15,6 +17,7 @@ import pytest
 
 import spintrack.io.sources
 from spintrack.cli import _invoke, main
+from spintrack.io.parquet import ParquetWriter
 from spintrack.io.recorders import TerminalRecorder
 from spintrack.tracker import Tracker
 
@@ -86,6 +89,60 @@ def test_a_run_cut_off_keeps_what_it_tracked(tmp_path, monkeypatch, error):
     # It is still not a finished run: asked again, it is tracked again.
     assert run_sample(out) == 0
     assert summary(out)["run"]["ended"] == "max_frames"
+
+
+def test_a_second_ctrl_c_does_not_cut_the_closing_short(tmp_path, monkeypatch):
+    process_frame, close = Tracker.process_frame, ParquetWriter.close
+
+    def interrupted(self, *args):
+        if self.frame == 10:
+            signal.raise_signal(signal.SIGINT)
+        return process_frame(self, *args)
+
+    def interrupted_again(self):
+        signal.raise_signal(signal.SIGINT)
+        close(self)
+
+    monkeypatch.setattr(Tracker, "process_frame", interrupted)
+    monkeypatch.setattr(ParquetWriter, "close", interrupted_again)
+    out = tmp_path / "out"
+    assert run_sample(out) == 130
+    assert {p.name for p in out.iterdir()} == {
+        "tracks.parquet", "summary.json", "log.txt", "config.toml"
+    }  # fmt: skip
+    assert summary(out)["run"]["ended"] == "interrupted"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="sends signals as POSIX has them")
+def test_ctrl_c_held_down_does_not_cost_the_records(tmp_path):
+    """In a process of its own: polars hooks Ctrl-C when a run first imports it."""
+    script = """
+import os, signal, sys, threading, time
+from spintrack.cli import main
+from spintrack.tracker import Tracker
+
+process_frame, out = Tracker.process_frame, sys.argv[1]
+
+def hold_down():
+    while not os.path.exists(out + "/summary.json"):
+        os.kill(os.getpid(), signal.SIGINT)
+        time.sleep(0.001)
+
+def interrupted(self, *args):
+    if self.frame == 10:
+        threading.Thread(target=hold_down).start()
+        time.sleep(1)
+    return process_frame(self, *args)
+
+Tracker.process_frame = interrupted
+sys.exit(main(["run", sys.argv[2], "--out", out, "--no-live"]))
+"""
+    out = tmp_path / "out"
+    argv = [sys.executable, "-c", script, str(out), str(SAMPLE)]
+    ran = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+    names = {"tracks.parquet", "summary.json", "log.txt", "config.toml"}
+    assert {p.name for p in out.iterdir()} == names, ran.stderr
+    assert summary(out)["run"]["ended"] == "interrupted"
 
 
 def test_a_stream_that_cannot_close_does_not_cost_the_records(tmp_path, monkeypatch):

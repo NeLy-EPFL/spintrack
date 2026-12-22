@@ -3,6 +3,7 @@ from pathlib import Path
 import av
 import cv2
 import numpy as np
+import pytest
 
 from spintrack.io.sources import VideoSource, open_source
 from spintrack.pipeline import CUT_SHORT_FRAMES
@@ -87,3 +88,16 @@ def test_a_clip_cut_without_encoding_counts_the_frames_it_shows(tmp_path):
     listed = source._container.streams.video[0].frames
     source.close()
     assert shown < listed - 100 and abs(source.n_frames - shown) <= CUT_SHORT_FRAMES
+
+
+def test_a_closed_video_refuses_to_be_read(tmp_path):
+    path = tmp_path / "clip.mp4"
+    _write_video(path)
+    source = VideoSource(path)
+    source.read()
+    source.close()
+    # Decoding it would crash the interpreter, not raise.
+    with pytest.raises(ValueError, match="closed"):
+        source.read()
+    with pytest.raises(ValueError, match="closed"):
+        source.seek(3)

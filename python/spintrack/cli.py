@@ -4,6 +4,7 @@ Typer, and the modules a command needs, are imported here when it runs:
 `import spintrack` loads neither.
 """
 
+import contextlib
 import json
 import logging
 import os
@@ -63,6 +64,8 @@ SPINTRACK_FILES = (
 )
 # How a run that did not finish ended (`RunStats.ended`); it is tracked again.
 UNFINISHED = ("stopped", "interrupted", "failed")
+# How long a second Ctrl-C waits for the first to write what was tracked.
+CLOSING_S = 10.0
 # What a positional argument ending so is taken for: a config, not a video.
 CONFIG_SUFFIXES = (".toml", ".txt", ".yaml", ".yml")
 STREAMING = "Streaming (FicTrac's line format)"
@@ -380,6 +383,8 @@ def _alive(pid) -> bool:
     """
     if not isinstance(pid, int) or pid <= 0:
         return False
+    if sys.platform == "win32":
+        return _alive_on_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -387,6 +392,29 @@ def _alive(pid) -> bool:
     except PermissionError:  # another user's
         return True
     return True
+
+
+def _alive_on_windows(pid: int) -> bool:
+    """`_alive` for Windows, where `os.kill(pid, 0)` sends Ctrl-C instead of asking."""
+    import ctypes
+    from ctypes import wintypes
+
+    synchronize, access_denied, wait_timeout = 0x00100000, 5, 0x102
+    # pyrefly: ignore[missing-attribute]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel32.OpenProcess(synchronize, False, pid)
+    if not handle:  # no such process, or another user's
+        # pyrefly: ignore[missing-attribute]
+        return ctypes.get_last_error() == access_denied
+    try:  # a process that ended can keep its pid while a handle to it is open
+        return kernel32.WaitForSingleObject(handle, 0) == wait_timeout
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def _stamp(src: str) -> dict | None:
@@ -941,6 +969,35 @@ def _is_input(arg: str) -> bool:
     )
 
 
+def _interrupter():
+    """A signal handler that stops the command once, and lets it close what it holds.
+
+    A second Ctrl-C would break into the closing and lose the records and the summary.
+    For `CLOSING_S` seconds it is only answered; after that it stops a closing that is
+    stuck, on a camera that no longer answers for one.
+    """
+    first = None
+
+    def handler(signum, frame):
+        nonlocal first
+        now = time.monotonic()
+        if first is not None and now - first < CLOSING_S:
+            # Not logged: the signal can land in the middle of a write to stderr, and a
+            # second one from here would raise.
+            with contextlib.suppress(OSError):
+                os.write(2, b"stopping: writing what was tracked\n")
+            return
+        first = now
+        # polars hooks Ctrl-C when imported, and raises it from the write of the records
+        # whatever this handler does: installed again, the handler has it to itself.
+        for s in signal.valid_signals():
+            if signal.getsignal(s) is handler:
+                signal.signal(s, handler)
+        raise KeyboardInterrupt
+
+    return handler
+
+
 def _invoke(command, args) -> None:
     """Run a command's body with logging and signals set up, and exit with its status.
 
@@ -956,9 +1013,11 @@ def _invoke(command, args) -> None:
 
     # A kill, or the hangup of a closed terminal, stops a run as Ctrl-C does, so the
     # records so far are still written.
-    kills = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
+    names = ("SIGINT", "SIGTERM", "SIGHUP")
+    kills = [getattr(signal, n) for n in names if hasattr(signal, n)]
+    interrupt = _interrupter()
     handlers = {
-        s: signal.signal(s, signal.default_int_handler)
+        s: signal.signal(s, interrupt)
         for s in kills
         if signal.getsignal(s) != signal.SIG_IGN
     }
