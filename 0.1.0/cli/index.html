@@ -827,6 +827,7 @@
 <p>Track the ball in each video.</p>
 <p>The ball, the field of view and the camera position come from the config (<code>-c</code>) when it has them, and from the recording when not. <code>--set</code> changes the config's keys for this run.</p>
 <p>Each video gets a folder, <code>NAME_spintrack</code> next to it (or <code>--out</code>), with <code>tracks.parquet</code>, <code>summary.json</code>, <code>log.txt</code> and <code>config.toml</code>, the config as run. The live view, whose link is printed first, shows the run as it goes.</p>
+<p>Running the same command again skips the videos it finished and tracks again those it did not (interrupted, failed or stopped). A video an earlier run finished with other settings is refused unless <code>--force</code>. One that fails leaves the others to run, and the exit status is 1.</p>
 <p><strong>Usage</strong>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="gp">$ </span>spintrack<span class="w"> </span>run<span class="w"> </span><span class="o">[</span>OPTIONS<span class="o">]</span><span class="w"> </span><span class="o">[</span>videos<span class="o">]</span>...
 </code></pre></div>
@@ -839,7 +840,8 @@
 <li><code>-c, --config CONFIG</code>: A config (<code>.toml</code>) to start from, such as one <code>spintrack gui</code> saved.</li>
 <li><code>--set KEY=VALUE</code>: Set a config key, such as <code>tracking.window_px=80</code> or <code>camera.position_deg=0,180,0</code>; <code>none</code> restores its default. Repeatable.</li>
 <li><code>-o, --out DIR</code>: The output folder, for one video (default: <code>NAME_spintrack</code> next to it).</li>
-<li><code>--force</code>: Replace the outputs of an earlier run.</li>
+<li><code>--force</code>: Track again a video an earlier run finished, replacing its outputs.</li>
+<li><code>--dry-run</code>: Say what each video's run would do, and check its config and video, without tracking.</li>
 <li><code>--two-pass</code>: Map the ball in a first pass, then re-track from that map.</li>
 <li><code>--max-frames N</code>: Stop after N frames.  [x&gt;=1]</li>
 <li><code>--debug-video</code>: Also write an annotated video, <code>debug.mp4</code> (<code>--set output.debug_video=true</code>).</li>
