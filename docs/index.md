@@ -5,7 +5,7 @@ spintrack tracks the 3D rotation of a trackball (spherical treadmill) under a te
 ## Install
 
 ```bash
-uv tool install --torch-backend auto git+https://github.com/NeLy-EPFL/spintrack
+uv tool install --torch-backend auto spintrack
 ```
 
 The [installation page](installation.md) covers GPUs, the Rust toolchain, the `serial` extra and updates.

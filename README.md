@@ -4,7 +4,7 @@
   <a href="https://github.com/NeLy-EPFL/spintrack/actions/workflows/ci.yml"><img src="https://github.com/NeLy-EPFL/spintrack/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://nely-epfl.github.io/spintrack/"><img src="https://github.com/NeLy-EPFL/spintrack/actions/workflows/docs.yml/badge.svg" alt="Docs"></a>
   <img src="https://img.shields.io/badge/python-3.14-blue" alt="Python 3.14">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+  <a href="https://github.com/NeLy-EPFL/spintrack/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
 </p>
 
 spintrack tracks the 3D rotation of a trackball (spherical treadmill) under a tethered animal from one camera's video, and integrates the animal's fictive path. It streams FicTrac's records, so closed-loop rigs keep working, writes them to Parquet with named columns, and on synthetic scenes its per-frame error is about a tenth of FicTrac's.
@@ -12,10 +12,10 @@ spintrack tracks the 3D rotation of a trackball (spherical treadmill) under a te
 ## Installation
 
 ```bash
-uv tool install --torch-backend auto git+https://github.com/NeLy-EPFL/spintrack
+uv tool install --torch-backend auto spintrack
 ```
 
-`--torch-backend auto` picks the PyTorch build for the machine's GPU; PyTorch runs SAM 3, which finds the ball (its 3.4 GB checkpoint downloads on first use). Until wheels are released, the install builds a Rust extension and needs a [Rust toolchain](https://rustup.rs). Streaming over a serial port needs the `serial` extra; `spintrack doctor` reports what the installation can do.
+`--torch-backend auto` picks the PyTorch build for the machine's GPU; PyTorch runs SAM 3, which finds the ball (its 3.4 GB checkpoint downloads on first use). Streaming over a serial port needs the `serial` extra; `spintrack doctor` reports what the installation can do.
 
 ## Quickstart
 

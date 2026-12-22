@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-22)
 
 First release: a FicTrac-compatible trackball tracker with a Rust core.
 
@@ -40,4 +40,4 @@ First release: a FicTrac-compatible trackball tracker with a Rust core.
 
 ### Packaging
 
-- Built with maturin; Python 3.14 (`>=3.14,<3.15`, so that `uv tool install` picks a Python PyTorch ships wheels for). Installed from source until wheels are published with this release; `uv tool install --torch-backend auto` is the recommended way, picking the PyTorch build for the machine's GPU.
+- Built with maturin; Python 3.14 (`>=3.14,<3.15`, so that `uv tool install` picks a Python PyTorch ships wheels for). Wheels for Linux (x86-64 and ARM), macOS and Windows; `uv tool install --torch-backend auto spintrack` is the recommended way to install it, picking the PyTorch build for the machine's GPU.
