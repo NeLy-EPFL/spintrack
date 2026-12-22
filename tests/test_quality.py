@@ -54,6 +54,22 @@ def test_dropped_frames_are_an_episode():
     assert episodes_above_baseline(cost, ok, iters) == [(200, 259)]
 
 
+def test_a_run_that_only_dropped_frames_says_so_in_valid_json(tmp_path):
+    n = 50
+    lost = np.full(n, np.nan)
+    ok, still = np.zeros(n, bool), np.zeros((n, 3))
+    q = summarize_run(np.arange(n), lost, ok, lost, np.zeros(n), ["lost"] * n, still)
+    assert "frames 0-49 (all dropped)" in format_summary(q)
+
+    def refuse(constant):
+        raise AssertionError(f"{constant} is not JSON")
+
+    path = write_sidecar(tmp_path / "summary.json", q, {})
+    quality = json.loads(path.read_text(), parse_constant=refuse)["quality"]
+    episode = quality["episodes"][0]
+    assert episode["ratio"] is None and episode["t0_s"] is None
+
+
 def test_summary_and_sidecar(tmp_path):
     """Dropped frames are an episode with times.
 

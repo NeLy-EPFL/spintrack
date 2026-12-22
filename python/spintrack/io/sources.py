@@ -73,7 +73,7 @@ class VideoSource:
         self.height = stream.codec_context.height
         rate = stream.average_rate
         self.fps = float(rate) if rate else -1.0
-        self.n_frames = stream.frames or None  # from the container; None if it says 0
+        self.n_frames = self._count(stream)
         self._start = stream.start_time or 0
         self._tick = stream.time_base.numerator / stream.time_base.denominator
         # AVI stores no presentation times: FFmpeg makes them up from the decode
@@ -84,6 +84,20 @@ class VideoSource:
         self._use(stream, self._container.decode(stream))
         self._index = 0
         self._pending = None  # a frame `seek` decoded and `read` has not returned
+
+    def _count(self, stream) -> int | None:
+        """How many frames the container says there are to read; None if it does not.
+
+        A clip cut out of an MP4 without encoding it again (`ffmpeg -c copy`) can still
+        hold the frames from the keyframe before it. They are counted but never shown,
+        and the duration leaves them out.
+        """
+        if not stream.frames:
+            return None
+        if self.fps <= 0 or not stream.duration:
+            return stream.frames
+        shown = round(stream.duration * stream.time_base * stream.average_rate)
+        return min(stream.frames, max(shown, 1))
 
     def _use(self, stream, frames) -> None:
         # Frame-threaded decoding: the decoder, not the tracker, bounds a batch run.

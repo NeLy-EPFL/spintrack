@@ -15,6 +15,8 @@ import pytest
 
 import spintrack.io.sources
 from spintrack.cli import _invoke, main
+from spintrack.io.recorders import TerminalRecorder
+from spintrack.tracker import Tracker
 
 SAMPLE = Path(__file__).parents[1] / "examples" / "sample" / "config.toml"
 VIDEO = SAMPLE.parent / "sample.mp4"
@@ -35,7 +37,7 @@ def summary(folder):
 
 def test_a_rerun_tracks_again_only_what_did_not_finish(tmp_path):
     out = tmp_path / "out"
-    # A run that fails once its files exist leaves no summary: it did not finish.
+    # A run that fails before its first frame leaves no summary: it did not finish.
     missing = tmp_path / "missing.npz"
     assert run_sample(out, "--set", f"tracking.initial_map={missing}") == 1
     names = {"tracks.parquet", "log.txt", "config.toml"}
@@ -58,6 +60,43 @@ def test_a_rerun_tracks_again_only_what_did_not_finish(tmp_path):
     # A dry run says what a run would do, and does nothing.
     assert run_sample(tmp_path / "new", "--dry-run") == 0
     assert not (tmp_path / "new").exists()
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, RuntimeError])
+def test_a_run_cut_off_keeps_what_it_tracked(tmp_path, monkeypatch, error):
+    out = tmp_path / "out"
+    process_frame = Tracker.process_frame
+
+    def cut_off(self, *args):
+        if self.frame == 10:
+            raise error
+        return process_frame(self, *args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Tracker, "process_frame", cut_off)
+        assert run_sample(out, "--save-map") == (
+            130 if error is KeyboardInterrupt else 1
+        )
+    names = {"tracks.parquet", "summary.json", "log.txt", "config.toml", "map.npz"}
+    assert {p.name for p in out.iterdir()} == names
+    assert pl.read_parquet(out / "tracks.parquet").height == 10
+    ended = "interrupted" if error is KeyboardInterrupt else "failed"
+    assert summary(out)["run"]["ended"] == ended
+    assert summary(out)["quality"]["checks"]["video"] == f"{ended} after 10 frames"
+    # It is still not a finished run: asked again, it is tracked again.
+    assert run_sample(out) == 0
+    assert summary(out)["run"]["ended"] == "max_frames"
+
+
+def test_a_stream_that_cannot_close_does_not_cost_the_records(tmp_path, monkeypatch):
+    def close(self):
+        raise BrokenPipeError("the reader is gone")
+
+    monkeypatch.setattr(TerminalRecorder, "close", close)
+    out = tmp_path / "out"
+    assert run_sample(out, "--print") == 1
+    assert pl.read_parquet(out / "tracks.parquet").height == 20
+    assert not (out / "run.lock").exists()
 
 
 def test_a_folder_of_files_spintrack_did_not_write_is_kept(tmp_path, caplog):
@@ -115,6 +154,11 @@ def test_a_folder_another_run_holds_is_left_to_that_run(tmp_path, caplog):
         assert run_sample(out) == 0
     assert not (out / "tracks.parquet").exists()
     assert any("being tracked by pid" in r.getMessage() for r in caplog.records)
+    # `--force` takes it all the same: the pid may be another program's by now.
+    marker.write_text(json.dumps({**held, "pid": os.getppid()}))
+    assert run_sample(out, "--force") == 0
+    assert (out / "tracks.parquet").exists() and not marker.exists()
+    (out / "summary.json").unlink()
     # The folder of a run that is gone is taken over, and the marker released.
     marker.write_text(json.dumps({**held, "pid": 0}))
     assert run_sample(out) == 0

@@ -533,11 +533,11 @@ def _circle_points(circle, n: int = 16) -> list[tuple[float, float]]:
 
 def _costs_at(
     src_spec, cfg: Config, points, vfovs, n_frames: int, params, max_frames=None
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, int]:
     """Median cost and turned angle (deg) of tracking the first frames at each vfov.
 
     The first `n_frames`, or more, up to `max_frames`, until the ball turned
-    `MIN_TURN_DEG`.
+    `MIN_TURN_DEG`; how many comes third.
 
     All candidates track in lockstep, so the video is decoded once. A candidate whose
     geometry is impossible (the rim points do not describe a ball there, or the ball
@@ -561,6 +561,7 @@ def _costs_at(
     trackers: list = []
     costs: list[list[float]] = [[] for _ in vfovs]
     turned = np.zeros(len(vfovs))
+    tracked = 0
     fisheye = cfg.camera.fisheye
     try:
         for vfov in vfovs:
@@ -592,6 +593,7 @@ def _costs_at(
             frame = source.read()
             if frame is None:
                 break
+            tracked = index + 1
             for k, tracker in enumerate(trackers):
                 if tracker is None:
                     continue
@@ -610,7 +612,7 @@ def _costs_at(
     for values in costs:
         values = [c for c in values if np.isfinite(c)]
         out.append(float(np.median(values)) if len(values) >= 10 else float("nan"))
-    return np.array(out), np.degrees(turned)
+    return np.array(out), np.degrees(turned), tracked
 
 
 def fit_vfov(
@@ -635,7 +637,7 @@ def fit_vfov(
     )
     points = _circle_points(circle)
     values = np.geomspace(lo, hi, count)
-    costs, turns = _costs_at(
+    costs, turns, tracked = _costs_at(
         src_spec, cfg, points, values, n_frames, params, VFOV_MAX_FRAMES
     )
     for value, cost in zip(values, costs, strict=True):
@@ -669,7 +671,8 @@ def fit_vfov(
         ):
             inner = np.geomspace(values[best - 1], values[best + 1], VFOV_REFINE + 2)
             inner = inner[1:-1]
-            more, _ = _costs_at(src_spec, cfg, points, inner, n_frames, params)
+            # Over the grid's frames: a cost over others does not compare with it.
+            more, _, _ = _costs_at(src_spec, cfg, points, inner, tracked, params)
             for value, cost in zip(inner, more, strict=True):
                 log.debug("vfov %.3g deg: cost %.5g", value, cost)
             vfov = _parabola_minimum(

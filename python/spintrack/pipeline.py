@@ -9,6 +9,7 @@ from __future__ import annotations
 import functools
 import logging
 import queue
+import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -32,6 +33,10 @@ if TYPE_CHECKING:
 log = logging.getLogger("spintrack")
 
 PROGRESS_S = 10.0  # seconds between progress reports
+# A video that ends this close to its listed length is not cut short: one trimmed
+# without encoding it again can lack a few frames at its end, where the cut parts
+# frames from those they are predicted from (H.264 reorders up to 16).
+CUT_SHORT_FRAMES = 16
 
 
 @dataclass
@@ -42,7 +47,8 @@ class RunStats:
     wall_s: float = 0.0
     tracking_s: float = 0.0
     total: int | None = None  # frames the run will see, when the source knows
-    # How the run ended: "end" of the source, "max_frames", or "stopped" by the view.
+    # How the run ended: "end" of the source, "max_frames", "stopped" by the view,
+    # "interrupted" by Ctrl-C (or SIGTERM, SIGHUP), or "failed" with an error.
     ended: str | None = None
     quality: RunQuality | None = None
     geometry: dict | None = None  # the final ball geometry, for the sidecar
@@ -137,6 +143,7 @@ def run(
     save_map: str | Path | None = None,
     view=None,
     masks: Sequence[tuple[str, np.ndarray, float | None]] = (),
+    stats: RunStats | None = None,
 ) -> RunStats:
     """Track `source` and write every record to each of `recorders`.
 
@@ -147,9 +154,11 @@ def run(
     (a `spintrack.web.live.LiveView`) sees every frame, and its `stop_requested` ends
     the run early, as Ctrl-C does.
 
-    Each recorder gets the ball's path (`Tracker.ball_columns`) when the run ends, also
-    when it ends in an error or Ctrl-C. A video that ends before the frames its
-    container lists is warned about, and said so in the quality checks (`video`).
+    However the run ends, each recorder gets the ball's path (`Tracker.ball_columns`)
+    and the map is saved. An error or Ctrl-C is raised after that; a caller that wants
+    the statistics then passes its own `stats` to fill in. A video that ends before the
+    frames its container lists is warned about, and said so in the quality checks
+    (`video`).
 
     `two_pass_source` opens the same recording a second time: the ball is mapped in a
     throwaway first pass and this run starts from that map, so the opening frames are
@@ -162,7 +171,10 @@ def run(
         first = Tracker(cfg, source.width, source.height)
         again = two_pass_source()
         try:
-            _track(first, again, (), max_frames, progress, view=view)
+            _track(
+                first, again, (), max_frames, progress, view=view,
+                stats=RunStats(), per_frame=[],
+            )  # fmt: skip
         finally:
             again.close()
         log.info(
@@ -181,44 +193,78 @@ def run(
             debug_video, canvas.size, source.fps, cfg.output.debug_codec
         )
         debug = (canvas, writer)
+    stats = RunStats() if stats is None else stats
+    per_frame: list[tuple] = []
     try:
-        stats, per_frame = _track(
-            tracker, source, recorders, max_frames, progress, debug, view
-        )
+        try:
+            _track(
+                tracker, source, recorders, max_frames, progress, debug, view,
+                stats=stats, per_frame=per_frame,
+            )  # fmt: skip
+        finally:
+            if debug is not None:
+                close_all(debug[1].close)
+        video = _ended(stats, source, max_frames, view)
+    except BaseException as exc:
+        # An interruption is how a live run usually ends: what it tracked is kept.
+        interrupted = isinstance(exc, KeyboardInterrupt)
+        stats.ended = "interrupted" if interrupted else "failed"
+        video = f"{stats.ended} after {stats.frames} frames"
+        raise
     finally:
-        if debug is not None:
-            debug[1].close()
-        # Also when the run is interrupted, which is how a live run usually ends.
         ball = tracker.ball_columns()
         for rec in recorders:
             rec.write_ball(ball)
-    video = _ended(stats, source, max_frames, view)
-    if per_frame:
-        frames, ts, ok, cost, iters, sources, w_cam = zip(*per_frame, strict=True)
-        fps = source.fps if source.fps and source.fps > 0 else cfg.camera.fps
-        stats.quality = summarize_run(
-            frames,
-            ts,
-            ok,
-            cost,
-            iters,
-            sources,
-            np.asarray(w_cam),
-            fps,
-            map_coverage=tracker.engine.map_coverage(),
-            illumination=tracker.engine.photometry.report(),
-        )
-        checks, stats.geometry = _checks(tracker, first)
-        stats.quality.checks.update(checks)
-        tracked = np.asarray(w_cam)[np.asarray(ok, dtype=bool)]
-        walking = walking_check(tracked @ tracker.cam_to_lab.T, cfg.camera.position_deg)
-        if walking is not None:
-            stats.quality.checks["walking"] = walking
-        if video is not None:
-            stats.quality.checks["video"] = video
-    if save_map:
-        tracker.save_map(save_map)
+        if per_frame:
+            _summarize(stats, per_frame, tracker, first, source, video)
+            if save_map:
+                tracker.save_map(save_map)
     return stats
+
+
+def close_all(*steps: Callable[[], object]) -> None:
+    """Take every closing step, whatever an earlier one raises; then raise the first.
+
+    An error or Ctrl-C that is already ending the run is not replaced by a step's own,
+    which is logged instead.
+    """
+    ending = sys.exception()
+    errors = []
+    for step in steps:
+        try:
+            step()
+        except Exception as exc:  # noqa: BLE001 - raised or logged below
+            errors.append(exc)
+    if errors and ending is None:
+        raise errors[0]
+    for exc in errors:
+        log.warning("closing: %s", exc)
+
+
+def _summarize(stats, per_frame, tracker, first, source, video: str | None) -> None:
+    """Fill in `stats.quality` and `stats.geometry` from the frames tracked."""
+    camera = tracker.cfg.camera
+    frames, ts, ok, cost, iters, sources, w_cam = zip(*per_frame, strict=True)
+    stats.quality = summarize_run(
+        frames,
+        ts,
+        ok,
+        cost,
+        iters,
+        sources,
+        np.asarray(w_cam),
+        source.fps if source.fps and source.fps > 0 else camera.fps,
+        map_coverage=tracker.engine.map_coverage(),
+        illumination=tracker.engine.photometry.report(),
+    )
+    checks, stats.geometry = _checks(tracker, first)
+    stats.quality.checks.update(checks)
+    tracked = np.asarray(w_cam)[np.asarray(ok, dtype=bool)]
+    walking = walking_check(tracked @ tracker.cam_to_lab.T, camera.position_deg)
+    if walking is not None:
+        stats.quality.checks["walking"] = walking
+    if video is not None:
+        stats.quality.checks["video"] = video
 
 
 def _ended(stats: RunStats, source, max_frames, view) -> str | None:
@@ -232,23 +278,36 @@ def _ended(stats: RunStats, source, max_frames, view) -> str | None:
         stats.ended = "max_frames"
         return None
     stats.ended = "end"
-    if not listed or stats.frames >= listed:
+    if not listed or stats.frames >= listed - CUT_SHORT_FRAMES:
         return None
     line = f"ended after {stats.frames} of the {listed} frames it lists"
     log.warning("the video %s: is it cut short?", line)
     return line
 
 
-def _track(tracker, source, recorders, max_frames, progress, debug=None, view=None):
-    """The frame loop of `run`; returns its stats and per-frame solver rows."""
+def _track(
+    tracker,
+    source,
+    recorders,
+    max_frames,
+    progress,
+    debug=None,
+    view=None,
+    *,
+    stats: RunStats,
+    per_frame: list[tuple],
+) -> None:
+    """The frame loop of `run`: counts into `stats`, and a row a frame in `per_frame`.
+
+    A row is the frame, its timestamp, whether it was tracked, the cost, the solver's
+    iterations, what it was solved against and the camera-frame increment.
+    """
     total = getattr(source, "n_frames", None)
     if max_frames is not None:
         total = max_frames if total is None else min(total, max_frames)
-    stats = RunStats(total=total)
+    stats.total = total
     if view is not None:
         view.attach(tracker, stats)
-    # (frame, ts, tracked, cost, iterations, solve source, camera-frame increment)
-    per_frame: list[tuple] = []
     t0 = reported = time.perf_counter()
     stop = threading.Event()
     q: queue.Queue = queue.Queue(maxsize=32)
@@ -297,7 +356,6 @@ def _track(tracker, source, recorders, max_frames, progress, debug=None, view=No
         stop.set()
         _join_prefetch(reader, q)
         stats.wall_s = time.perf_counter() - t0
-    return stats, per_frame
 
 
 def _checks(tracker: Tracker, first: Tracker | None) -> tuple[dict, dict]:

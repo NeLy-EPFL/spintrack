@@ -121,7 +121,8 @@ function drawHeader(s) {
   $("stats").textContent = stats;
   $("bar").style.width = `${100 * (s.state === "done" ? 1 : fraction)}%`;
   const running = s.state === "tracking" || s.state === "preparing";
-  $("stop").hidden = !(running && (s.mode === "run" || s.gui?.full_run));
+  const whole = s.gui?.full_run?.state === "tracking"; // the gui's run of the video
+  $("stop").hidden = !(running && (s.mode === "run" || whole));
   document.title = `${basename(v.name) || "spintrack"} \u00b7 ${label}`;
 }
 
@@ -430,6 +431,8 @@ function banner(text) {
 function update(s) {
   if (s.run !== local.run) {
     local.run = s.run;
+    // Asked for from where the last run's numbers ended: the next state has them all.
+    if (local.since >= 0) delete s.series;
     resetSeries();
     // Versions count again from 1: keep the pictures, but take the next ones.
     for (const img of document.querySelectorAll("img")) delete img.dataset.v;

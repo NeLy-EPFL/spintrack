@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+import pytest
 
 from spintrack.camera import PinholeCamera
 from spintrack.geometry import normalize
@@ -27,6 +28,15 @@ def test_fit_ball_recovers_synthetic_outline():
         np.degrees(np.arccos(np.clip(c @ CENTER, -1, 1))) < 0.05
         and abs(a - HALF) < 1e-3
     )
+
+
+@pytest.mark.parametrize("vfov", [2.4, 45.0, 120.0])
+def test_rim_points_on_a_line_are_no_ball(vfov):
+    """A cone through them is as wide as the sky: its window would fill the memory."""
+    cam = PinholeCamera(640, 480, vfov)
+    for rim in ([[200, 100], [300, 100], [400, 100]], [[300, 200]] * 3):
+        with pytest.raises(ValueError, match="lie on a line or in one place"):
+            fit_ball(rim, cam)
 
 
 def test_source_mask_covers_ball_and_cuts_ignore_region():

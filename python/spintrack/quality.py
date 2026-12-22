@@ -132,9 +132,8 @@ def episodes_above_baseline(
     cost = np.asarray(cost, dtype=np.float64)
     ok = np.asarray(ok, dtype=bool)
     ratio = _ratio_to_baseline(cost, ok, smooth)
-    if ratio is None:
-        return []
-    high = ratio > factor
+    # Too few accepted frames for a baseline: only the dropped ones are elevated.
+    high = ratio > factor if ratio is not None else np.zeros(ok.shape, dtype=bool)
     if iters is not None:
         r_it = _ratio_to_baseline(iters, ok, smooth)
         if r_it is not None:
@@ -270,9 +269,12 @@ def format_summary(q: RunQuality) -> str:
         parts = []
         for ep in q.episodes[:3]:
             when = f", {ep.t0_s:.1f}-{ep.t1_s:.1f} s" if np.isfinite(ep.t0_s) else ""
-            parts.append(
-                f"frames {ep.start}-{ep.end}{when} ({ep.ratio:.1f}x the median cost)"
+            how = (
+                f"{ep.ratio:.1f}x the median cost"
+                if np.isfinite(ep.ratio)
+                else "all dropped"
             )
+            parts.append(f"frames {ep.start}-{ep.end}{when} ({how})")
         more = len(q.episodes) - 3
         lines.append(
             "hard tracking: "
@@ -282,14 +284,26 @@ def format_summary(q: RunQuality) -> str:
     return "\n".join(lines)
 
 
+def _finite(value):
+    """`value` with every NaN and infinity, which JSON has no words for, as None."""
+    if isinstance(value, dict):
+        return {key: _finite(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_finite(item) for item in value]
+    if isinstance(value, (float, np.floating)) and not np.isfinite(value):
+        return None
+    return value
+
+
 def write_sidecar(
     path: str | Path, q: RunQuality, provenance: dict, *, run: dict | None = None
 ) -> Path:
     """Write the run's JSON summary to `path`; returns the path written.
 
     `run` is how the run ended and what it was asked (`spintrack run` records them, to
-    know a finished run when it is asked again). The file is written whole or not at
-    all: to `<path>.partial` first, then moved to `path`.
+    know a finished run when it is asked again). A number that is not finite is null.
+    The file is written whole or not at all: to `<path>.partial` first, then moved to
+    `path`.
     """
     from spintrack import __version__
 
@@ -299,6 +313,7 @@ def write_sidecar(
         payload["run"] = run
     payload |= {"provenance": provenance, "quality": asdict(q)}
     partial = path.with_name(path.name + ".partial")
-    partial.write_text(json.dumps(payload, indent=2, default=float) + "\n")
+    text = json.dumps(_finite(payload), indent=2, default=float, allow_nan=False)
+    partial.write_text(text + "\n", encoding="utf-8")
     os.replace(partial, path)
     return path

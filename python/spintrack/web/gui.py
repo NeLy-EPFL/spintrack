@@ -10,6 +10,7 @@ on the same thread between clips, so that there is only ever one tracker.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import threading
 import time
@@ -349,8 +350,9 @@ class GuiSession:
             cfg = self.cfg
             ball = None
             if len(cfg.ball.rim) >= 3:
-                cx, cy, r = fit_circle(cfg.ball.rim)
-                ball = [float(cx), float(cy), float(r)]
+                # Points on a line have no circle; the tracker's error says so.
+                with contextlib.suppress(DetectionError):
+                    ball = [float(v) for v in fit_circle(cfg.ball.rim)]
             command = f"spintrack run VIDEO... -c {self.save_to}"
             return {
                 "gui": {

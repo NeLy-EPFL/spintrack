@@ -27,6 +27,12 @@ PREFILTER_PYRAMID_SHARE = 0.25
 # Below this decimation there is nothing to alias, so the filter is skipped.
 PREFILTER_MIN_DECIMATION = 2.0
 
+# Rim points this close to a line (their spread across it over that along it; 0.01 is
+# an arc of 4 deg), or a ball this wide, describe no ball a camera can film. Tracking
+# one anyway would size the anti-aliasing to an outline millions of pixels wide.
+MIN_RIM_SPREAD = 0.01
+MAX_BALL_HALF_ANGLE = np.radians(85.0)
+
 
 def tangent_basis(axis: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Two unit vectors orthogonal to `axis` and to each other."""
@@ -47,12 +53,19 @@ def fit_ball(
     Rays through the clicked rim points lie on a cone about the ball center. The axis is
     initialized from the plane through the ray tips (SVD) and both axis and half-angle
     are refined by Gauss-Newton on the residuals `angle(ray_i, axis) - half_angle`.
+    Raises `ValueError` for points on a line or all in one place, which fit no ball.
     """
     pts = np.asarray(points_xy, dtype=np.float64).reshape(-1, 2)
     if len(pts) < 3:
         raise ValueError("at least three rim points are needed to fit the ball")
     rays = camera.rays(pts[:, 0], pts[:, 1])
-    _, _, vt = np.linalg.svd(rays - rays.mean(axis=0))
+    _, spread, vt = np.linalg.svd(rays - rays.mean(axis=0))
+    no_ball = ValueError(
+        "the ball's rim points lie on a line or in one place; spread them around its "
+        "outline"
+    )
+    if not spread[1] > MIN_RIM_SPREAD * spread[0]:
+        raise no_ball
     axis = vt[-1]
     if axis @ rays.mean(axis=0) < 0:
         axis = -axis
@@ -71,6 +84,8 @@ def fit_ball(
         half += float(delta[2])
         if np.linalg.norm(delta) < 1e-13:
             break
+    if not 0.0 < half < MAX_BALL_HALF_ANGLE:
+        raise no_ball
     return axis, half
 
 

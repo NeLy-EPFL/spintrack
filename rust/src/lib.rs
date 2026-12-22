@@ -326,13 +326,13 @@ impl Engine {
             let mut best: Option<SolveOutput> = None;
             for (_, _, r0) in scored.iter().take(GLOBAL_TOP_K) {
                 let refined = self.run_solve(&obs_v, r0, [0.0; 3], false, LEVELS, MAX_ITER);
-                let better = match &best {
-                    None => true,
-                    Some(b) => {
-                        refined.stats.cost < b.stats.cost && refined.stats.overlap >= min_overlap
-                    }
-                };
-                if better {
+                if refined.stats.overlap < min_overlap || !refined.stats.cost.is_finite() {
+                    continue;
+                }
+                if best
+                    .as_ref()
+                    .is_none_or(|b| refined.stats.cost < b.stats.cost)
+                {
                     best = Some(refined);
                 }
             }

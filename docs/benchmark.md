@@ -72,7 +72,7 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 | holder_shadow     |   nan     |       0.023 |
 | holder_shadow_cut |   nan     |       0.052 |
 | holder_shadow_lab |   nan     |       0.053 |
-| jerky_diag        |     0.397 |       0.039 |
+| jerky_diag        |     0.397 |       0.040 |
 | jerky_drop        |     0.502 |       0.038 |
 | lab_jerky_drop    |     0.273 |       0.022 |
 | lab_small_ball    |     0.165 |       0.046 |
@@ -92,7 +92,7 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 
 | dataset           |   fictrac |   spintrack |
 |:------------------|----------:|------------:|
-| ball_drop         |   nan     |       0.129 |
+| ball_drop         |   nan     |       0.127 |
 | clean_fly         |     0.671 |       0.039 |
 | constant_forward  |     0.577 |       0.032 |
 | constant_side     |     0.596 |       0.029 |
@@ -101,7 +101,7 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 | holder_shadow     |   nan     |       0.049 |
 | holder_shadow_cut |   nan     |       0.110 |
 | holder_shadow_lab |   nan     |       0.107 |
-| jerky_diag        |     1.376 |       0.251 |
+| jerky_diag        |     1.376 |       0.255 |
 | jerky_drop        |     2.421 |       0.260 |
 | lab_jerky_drop    |     1.848 |       0.143 |
 | lab_small_ball    |     0.432 |       0.094 |
@@ -110,7 +110,7 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 | motion_blur       |     0.845 |       0.445 |
 | noisy             |     0.632 |       0.038 |
 | occluded          |     0.735 |       0.079 |
-| offaxis           |     1.090 |       0.063 |
+| offaxis           |     1.090 |       0.065 |
 | random_walk       |     0.641 |       0.036 |
 | saccades          |     0.611 |       0.035 |
 | sparse            |     0.835 |       0.062 |
@@ -150,7 +150,7 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 
 | dataset           |   fictrac |   spintrack |
 |:------------------|----------:|------------:|
-| ball_drop         |   nan     |       3.987 |
+| ball_drop         |   nan     |       3.984 |
 | clean_fly         |    -0.227 |       0.129 |
 | constant_forward  |    -0.017 |       0.097 |
 | constant_side     |    -0.109 |      -0.073 |
@@ -159,16 +159,16 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 | holder_shadow     |   nan     |      -0.097 |
 | holder_shadow_cut |   nan     |       0.515 |
 | holder_shadow_lab |   nan     |      -0.010 |
-| jerky_diag        |    21.076 |       4.009 |
-| jerky_drop        |    42.758 |       3.224 |
-| lab_jerky_drop    |    40.635 |       1.020 |
+| jerky_diag        |    21.076 |       4.021 |
+| jerky_drop        |    42.758 |       3.227 |
+| lab_jerky_drop    |    40.635 |       1.019 |
 | lab_small_ball    |    -1.327 |       0.038 |
 | lighting          |    -0.969 |       0.131 |
 | low_contrast      |    -1.030 |       0.116 |
 | motion_blur       |    -1.351 |      -0.753 |
 | noisy             |    -0.151 |       0.141 |
 | occluded          |     0.138 |       0.346 |
-| offaxis           |     2.050 |       0.531 |
+| offaxis           |     2.050 |       0.523 |
 | random_walk       |    -0.531 |       0.056 |
 | saccades          |    -0.071 |      -0.070 |
 | sparse            |    -0.837 |      -0.238 |
@@ -188,8 +188,8 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 | holder_shadow     |   nan     |       0.087 |
 | holder_shadow_cut |   nan     |       0.058 |
 | holder_shadow_lab |   nan     |       0.063 |
-| jerky_diag        |     1.794 |       0.313 |
-| jerky_drop        |     6.821 |       0.322 |
+| jerky_diag        |     1.794 |       0.307 |
+| jerky_drop        |     6.821 |       0.323 |
 | lab_jerky_drop    |     2.786 |       0.061 |
 | lab_small_ball    |     0.188 |       0.016 |
 | lighting          |     0.024 |       0.038 |
@@ -197,7 +197,7 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 | motion_blur       |     0.835 |       0.857 |
 | noisy             |     0.237 |       0.049 |
 | occluded          |     0.084 |       0.028 |
-| offaxis           |     0.438 |       0.077 |
+| offaxis           |     0.438 |       0.060 |
 | random_walk       |     0.065 |       0.106 |
 | saccades          |     0.108 |       0.054 |
 | sparse            |     0.210 |       1.241 |
@@ -208,36 +208,36 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 
 | dataset           |   fictrac |   spintrack |
 |:------------------|----------:|------------:|
-| ball_drop         |   nan     |       2.199 |
-| clean_fly         |     2.100 |       1.816 |
-| constant_forward  |     2.000 |       1.641 |
-| constant_side     |     2.000 |       1.674 |
-| constant_turn     |     2.000 |       1.658 |
-| fast_forward      |     2.100 |       1.694 |
-| holder_shadow     |   nan     |       1.748 |
-| holder_shadow_cut |   nan     |       1.816 |
-| holder_shadow_lab |   nan     |       2.006 |
-| jerky_diag        |     2.000 |       2.243 |
-| jerky_drop        |     2.000 |       2.133 |
-| lab_jerky_drop    |     8.900 |       3.895 |
-| lab_small_ball    |     6.900 |       2.027 |
-| lighting          |     2.100 |       1.915 |
-| low_contrast      |     2.100 |       1.737 |
-| motion_blur       |     2.000 |       1.757 |
-| noisy             |     4.300 |       2.221 |
-| occluded          |     2.000 |       2.312 |
-| offaxis           |     1.200 |       2.102 |
-| random_walk       |     2.200 |       1.805 |
-| saccades          |     2.000 |       2.010 |
-| sparse            |     2.100 |       1.789 |
-| speckle           |     2.200 |       2.103 |
-| static            |     2.000 |       1.360 |
+| ball_drop         |   nan     |       1.745 |
+| clean_fly         |     2.100 |       1.378 |
+| constant_forward  |     2.000 |       1.229 |
+| constant_side     |     2.000 |       1.178 |
+| constant_turn     |     2.000 |       1.237 |
+| fast_forward      |     2.100 |       1.250 |
+| holder_shadow     |   nan     |       1.311 |
+| holder_shadow_cut |   nan     |       1.367 |
+| holder_shadow_lab |   nan     |       1.652 |
+| jerky_diag        |     2.000 |       1.734 |
+| jerky_drop        |     2.000 |       1.616 |
+| lab_jerky_drop    |     8.900 |       3.305 |
+| lab_small_ball    |     6.900 |       1.645 |
+| lighting          |     2.100 |       1.401 |
+| low_contrast      |     2.100 |       1.309 |
+| motion_blur       |     2.000 |       1.335 |
+| noisy             |     4.300 |       1.569 |
+| occluded          |     2.000 |       1.278 |
+| offaxis           |     1.200 |       1.193 |
+| random_walk       |     2.200 |       1.365 |
+| saccades          |     2.000 |       1.368 |
+| sparse            |     2.100 |       1.356 |
+| speckle           |     2.200 |       1.599 |
+| static            |     2.000 |       0.944 |
 
 ## rotation scale (reported / true)
 
 | dataset           |   fictrac |   spintrack |
 |:------------------|----------:|------------:|
-| ball_drop         | nan       |     1.00007 |
+| ball_drop         | nan       |     1.00005 |
 | clean_fly         |   1.00134 |     0.99951 |
 | constant_forward  |   1.00027 |     0.99994 |
 | constant_side     |   0.99998 |     1.00000 |
@@ -255,7 +255,7 @@ The scenes are not committed but regenerate from their seeds. `run` appends to `
 | motion_blur       |   0.96850 |     0.96916 |
 | noisy             |   0.99845 |     0.99953 |
 | occluded          |   1.00137 |     0.99949 |
-| offaxis           |   1.00257 |     0.99898 |
+| offaxis           |   1.00257 |     0.99901 |
 | random_walk       |   1.00000 |     1.00001 |
 | saccades          |   1.00080 |     1.00008 |
 | sparse            |   1.00307 |     0.99922 |
@@ -280,7 +280,7 @@ turn about that axis.
 | holder_shadow     | nan                 | 0.9999 +- 0.0003 |
 | holder_shadow_cut | nan                 | 0.9992 +- 0.0005 |
 | holder_shadow_lab | nan                 | 0.9996 +- 0.0003 |
-| jerky_diag        | 0.9665 +- 0.0331    | 0.9928 +- 0.0073 |
+| jerky_diag        | 0.9665 +- 0.0331    | 0.9927 +- 0.0073 |
 | jerky_drop        | 0.9850 +- 0.0261    | 1.0013 +- 0.0043 |
 | lab_jerky_drop    | 0.9845 +- 0.0296    | 1.0006 +- 0.0019 |
 | lab_small_ball    | 0.9986 +- 0.0009    | 0.9998 +- 0.0002 |
@@ -289,7 +289,7 @@ turn about that axis.
 | motion_blur       | 0.9969 +- 0.0020    | 0.9969 +- 0.0014 |
 | noisy             | 0.9985 +- 0.0011    | 1.0001 +- 0.0002 |
 | occluded          | 1.0002 +- 0.0011    | 1.0000 +- 0.0003 |
-| offaxis           | 1.0039 +- 0.0029    | 1.0001 +- 0.0004 |
+| offaxis           | 1.0039 +- 0.0029    | 1.0000 +- 0.0004 |
 | random_walk       | 1.0009 +- 0.0017    | 0.9996 +- 0.0003 |
 | saccades          | 0.9974 +- 0.0035    | 1.0001 +- 0.0005 |
 | sparse            | 0.9995 +- 0.0010    | 0.9994 +- 0.0012 |
@@ -309,7 +309,7 @@ turn about that axis.
 | holder_shadow     | nan               | 1.0000 +- 0.0005 |
 | holder_shadow_cut | nan               | 0.9989 +- 0.0010 |
 | holder_shadow_lab | nan               | 0.9983 +- 0.0006 |
-| jerky_diag        | 0.9877 +- 0.0055  | 0.9954 +- 0.0036 |
+| jerky_diag        | 0.9877 +- 0.0055  | 0.9954 +- 0.0037 |
 | jerky_drop        | 0.9580 +- 0.0217  | 1.0003 +- 0.0006 |
 | lab_jerky_drop    | 0.9627 +- 0.0178  | 0.9997 +- 0.0001 |
 | lab_small_ball    | 0.9997 +- 0.0012  | 0.9985 +- 0.0005 |
@@ -318,7 +318,7 @@ turn about that axis.
 | motion_blur       | 0.9560 +- 0.0100  | 0.9565 +- 0.0102 |
 | noisy             | 0.9987 +- 0.0028  | 0.9993 +- 0.0004 |
 | occluded          | 1.0018 +- 0.0018  | 0.9994 +- 0.0005 |
-| offaxis           | 1.0025 +- 0.0034  | 0.9985 +- 0.0006 |
+| offaxis           | 1.0025 +- 0.0034  | 0.9986 +- 0.0006 |
 | random_walk       | 1.0005 +- 0.0011  | 0.9999 +- 0.0002 |
 | saccades          | 1.0014 +- 0.0013  | 1.0001 +- 0.0002 |
 | sparse            | 1.0071 +- 0.0045  | 0.9990 +- 0.0011 |
@@ -338,8 +338,8 @@ turn about that axis.
 | holder_shadow     | nan                | 0.9998 +- 0.0046 |
 | holder_shadow_cut | nan                | 0.9811 +- 0.0067 |
 | holder_shadow_lab | nan                | 0.9825 +- 0.0077 |
-| jerky_diag        | 0.6849 +- 0.3534   | 1.0116 +- 0.0342 |
-| jerky_drop        | 1.0693 +- 0.1595   | 0.9750 +- 0.0157 |
+| jerky_diag        | 0.6849 +- 0.3534   | 1.0123 +- 0.0341 |
+| jerky_drop        | 1.0693 +- 0.1595   | 0.9752 +- 0.0156 |
 | lab_jerky_drop    | 1.0489 +- 0.1967   | 1.0048 +- 0.0052 |
 | lab_small_ball    | 0.9758 +- 0.0215   | 0.9778 +- 0.0071 |
 | lighting          | 0.9415 +- 0.0305   | 0.9977 +- 0.0031 |
@@ -347,7 +347,7 @@ turn about that axis.
 | motion_blur       | 0.8808 +- 0.0251   | 0.9397 +- 0.0108 |
 | noisy             | 0.9578 +- 0.0291   | 1.0006 +- 0.0033 |
 | occluded          | 1.0131 +- 0.0282   | 0.9832 +- 0.0071 |
-| offaxis           | 0.9227 +- 0.0524   | 0.9876 +- 0.0074 |
+| offaxis           | 0.9227 +- 0.0524   | 0.9875 +- 0.0073 |
 | random_walk       | 0.9988 +- 0.0016   | 1.0004 +- 0.0002 |
 | saccades          | 0.9413 +- 0.0290   | 0.9953 +- 0.0030 |
 | sparse            | 1.0208 +- 0.0205   | 0.9967 +- 0.0031 |
@@ -358,9 +358,9 @@ turn about that axis.
 
 |   trial |   frames |   dropped |   ball moved |   median diff (deg) |   p95 diff (deg) |   turn corr |   forward scale |   turn scale |   side scale |   heading diff (deg) |   endpoint diff (%) |   tracking ms/frame |   fps incl. decode |
 |--------:|---------:|----------:|-------------:|--------------------:|-----------------:|------------:|----------------:|-------------:|-------------:|---------------------:|--------------------:|--------------------:|-------------------:|
-|     005 |     6015 |         0 |            0 |               0.089 |            0.256 |       0.917 |           0.991 |        0.999 |        0.997 |                0.062 |               0.194 |               2.607 |            370.755 |
-|     006 |     6015 |         0 |            3 |               0.113 |            0.307 |       0.950 |           0.983 |        1.005 |        0.996 |               -0.509 |               0.101 |               2.587 |            375.912 |
-|     007 |     6012 |         0 |            3 |               0.084 |            0.281 |       0.940 |           0.992 |        0.998 |        0.998 |                0.731 |               0.132 |               2.519 |            385.205 |
-|     008 |     6010 |         0 |           11 |               0.106 |            0.464 |       0.771 |           5.187 |        0.964 |        1.003 |                0.158 |               5.984 |               3.009 |            324.975 |
-|     009 |    12015 |         0 |            5 |               0.086 |            0.263 |       0.896 |           0.987 |        0.977 |        1.003 |                2.667 |               0.205 |               2.578 |            377.843 |
-|     012 |     6010 |         0 |            0 |               0.216 |            0.505 |       0.960 |           0.994 |        1.000 |        1.000 |                0.524 |               0.174 |               2.657 |            366.817 |
+|     005 |     6015 |         0 |            0 |               0.089 |            0.256 |       0.917 |           0.991 |        0.999 |        0.997 |               -0.062 |               0.194 |               2.071 |            467.779 |
+|     006 |     6015 |         0 |            3 |               0.113 |            0.307 |       0.950 |           0.983 |        1.005 |        0.996 |                0.543 |               0.103 |               2.232 |            431.597 |
+|     007 |     6012 |         0 |            3 |               0.084 |            0.282 |       0.941 |           0.992 |        0.998 |        0.998 |               -0.918 |               0.117 |               2.043 |            471.572 |
+|     008 |     6010 |         0 |           11 |               0.105 |            0.464 |       0.773 |           5.191 |        0.964 |        1.004 |                0.470 |               6.009 |               2.556 |            380.036 |
+|     009 |    12015 |         0 |            5 |               0.086 |            0.263 |       0.896 |           0.990 |        0.977 |        1.004 |               -2.610 |               0.298 |               2.018 |            479.337 |
+|     012 |     6010 |         0 |            0 |               0.216 |            0.505 |       0.960 |           0.994 |        1.000 |        1.000 |               -0.524 |               0.174 |               2.326 |            411.871 |

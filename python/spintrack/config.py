@@ -185,6 +185,12 @@ class Config(_Table):
     output: OutputConfig = Field(default_factory=OutputConfig)
     stream: StreamConfig = Field(default_factory=StreamConfig)
 
+    @field_validator("video")
+    @classmethod
+    def _camera_index(cls, video):
+        """`"0"` is camera 0, as on the command line, not a file of that name."""
+        return int(video) if isinstance(video, str) and video.isdigit() else video
+
     @classmethod
     def load(cls, path: str | Path) -> Config:
         """Read a `.toml` config, resolving its relative paths against its folder."""
@@ -203,7 +209,7 @@ class Config(_Table):
         for table, key in PATHS:
             owner = getattr(cfg, table) if table else cfg
             value = getattr(owner, key)
-            if isinstance(value, str):
+            if isinstance(value, str) and "://" not in value:  # a URL is no path
                 setattr(owner, key, os.path.normpath(path.parent / value))
         return cfg
 
@@ -219,7 +225,7 @@ class Config(_Table):
         data = self.model_dump(exclude_defaults=not full, exclude_none=True)
         for table, key in PATHS:
             value = getattr(getattr(self, table) if table else self, key)
-            if isinstance(value, str):
+            if isinstance(value, str) and "://" not in value:
                 (data[table] if table else data)[key] = _relative(value, path.parent)
         header = "".join(f"{c}\n" for c in comments) + ("\n" if comments else "")
         path.write_text(header + _toml(data), "utf-8")

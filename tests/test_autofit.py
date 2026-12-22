@@ -213,7 +213,8 @@ def test_a_shallow_wide_minimum_is_taken_for_a_narrow_lens(tmp_path, monkeypatch
 
     def costs_at(src, cfg, points, vfovs, n_frames, params, max_frames=None):
         cost = np.interp(np.log(vfovs), np.log(values), costs)
-        return cost, turned * (1 - 0.1 * np.log10(vfovs))  # wider reads less
+        turns = turned * (1 - 0.1 * np.log10(vfovs))  # wider reads less
+        return cost, turns, n_frames
 
     monkeypatch.setattr(autofit, "_costs_at", costs_at)
     fit = fit_vfov(str(video), base_config(vfov=30.0), circle)
@@ -223,6 +224,26 @@ def test_a_shallow_wide_minimum_is_taken_for_a_narrow_lens(tmp_path, monkeypatch
     turned = 200.0  # too little rotation to tell: no guess
     with pytest.raises(ValueError, match="too little to tell"):
         fit_vfov(str(video), base_config(vfov=30.0), circle)
+
+
+def test_the_refinement_tracks_the_frames_the_grid_did(tmp_path, monkeypatch):
+    """After a still start the grid tracks on; a cost over fewer does not compare."""
+    from spintrack import autofit
+
+    size, half = (160, 120), 0.2
+    video = write_video(tmp_path / "v.mp4", size, CENTER, half, 5, vfov=30.0)
+    circle = pixel_circle(PinholeCamera(size[0], size[1], 30.0), CENTER, half)
+    asked = []
+
+    def costs_at(src, cfg, points, vfovs, n_frames, params, max_frames=None):
+        asked.append((n_frames, max_frames))
+        cost = 1 + np.log(np.asarray(vfovs) / 30.0) ** 2
+        return cost, np.full(len(vfovs), 600.0), 4321
+
+    monkeypatch.setattr(autofit, "_costs_at", costs_at)
+    fit = fit_vfov(str(video), base_config(vfov=30.0), circle)
+    assert fit.identifiable and fit.vfov == pytest.approx(30.0, rel=0.01)
+    assert asked[1] == (4321, None)
 
 
 def test_a_plain_ball_is_told_from_a_patterned_one():

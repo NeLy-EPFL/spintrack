@@ -15,6 +15,7 @@ from logging.handlers import MemoryHandler
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import typer
 from typer.core import TyperGroup
@@ -60,6 +61,8 @@ SPINTRACK_FILES = (
     "summary.json.partial",
     RUN_MARKER,
 )
+# How a run that did not finish ended (`RunStats.ended`); it is tracked again.
+UNFINISHED = ("stopped", "interrupted", "failed")
 # What a positional argument ending so is taken for: a config, not a video.
 CONFIG_SUFFIXES = (".toml", ".txt", ".yaml", ".yml")
 STREAMING = "Streaming (FicTrac's line format)"
@@ -226,8 +229,9 @@ def _inputs(args, cfg) -> str:
     # another name, is the same run.
     for table, key in PATHS:
         owner = data.get(table) if table else data
-        if isinstance(owner, dict) and isinstance(owner.get(key), str):
-            owner[key] = os.path.abspath(owner[key])
+        value = owner.get(key) if isinstance(owner, dict) else None
+        if isinstance(value, str) and "://" not in value:
+            owner[key] = os.path.abspath(value)
     data["options"] = {
         "two_pass": args.two_pass,
         "max_frames": args.max_frames,
@@ -243,7 +247,8 @@ def _outputs(
     """The files this run writes, by kind, and an earlier run's files it replaces.
 
     They go into one folder: `--out`, or NAME_spintrack next to the video (in the
-    current directory for a camera), where NAME is `output.name` or the video's name.
+    current directory for a camera or a URL), where NAME is `output.name` or the
+    video's name.
 
     An earlier run there is replaced if it did not finish (interrupted, failed, killed
     or stopped from the page), or with `--force`. A finished run of the same `inputs`
@@ -255,12 +260,15 @@ def _outputs(
     if args.out:
         folder = Path(args.out)
     else:
-        camera = src.isdigit()
+        if src.isdigit():
+            place, name = Path(), "camera"
+        elif "://" in src:
+            place, name = Path(), Path(urlsplit(src).path).stem or "stream"
+        else:
+            place, name = Path(src).parent, Path(src).stem
         if cfg.output.name:
             name = Path(cfg.output.name).name
-        else:
-            name = "camera" if camera else Path(src).stem
-        folder = (Path() if camera else Path(src).parent) / f"{name}_spintrack"
+        folder = place / f"{name}_spintrack"
     key = folder.resolve()
     if key in folders:
         raise ValueError(
@@ -405,10 +413,10 @@ def _changed(before, src: str) -> bool:
 def _finished_run(folder: Path) -> dict | None:
     """The `run` record of the finished run in `folder`; None if it did not finish.
 
-    A run that finished wrote `summary.json` last; one that was interrupted, failed or
-    killed did not, and one stopped from the page says so. An older spintrack's summary
-    has no record: `{}`, a finished run of unknown inputs, and then the summary must
-    also count the frames the parquet holds, as an interrupted run's would not.
+    A run writes `summary.json` last, and says there how it ended (`UNFINISHED`); one
+    that was killed, or tracked no frame, has none. An older spintrack's summary has no
+    record: `{}`, a finished run of unknown inputs, and then the summary must also
+    count the frames the parquet holds, as an interrupted run's would not.
     """
     tracks = folder / "tracks.parquet"
     if not tracks.exists():
@@ -422,7 +430,7 @@ def _finished_run(folder: Path) -> dict | None:
     run = summary.get("run", {})
     if not isinstance(run, dict):
         return None
-    if run.get("ended") == "stopped":
+    if run.get("ended") in UNFINISHED:
         return None
     if not run and not _counts_match(summary, tracks):
         return None
@@ -665,7 +673,7 @@ def _track_job(args, config, src, overrides, view, run_log, folders) -> str:
     from spintrack.autofit import check_config, complete_config
     from spintrack.io.parquet import ParquetWriter
     from spintrack.io.sources import open_source
-    from spintrack.pipeline import open_config, run
+    from spintrack.pipeline import RunStats, close_all, open_config, run
     from spintrack.quality import format_summary, write_sidecar
 
     cfg, src = open_config(config, src, overrides, args.two_pass)
@@ -693,11 +701,38 @@ def _track_job(args, config, src, overrides, view, run_log, folders) -> str:
     source = open_source(src)
     recorders = []
     made = claimed = False
+    stats = RunStats()
+    started = time.perf_counter()
+    summary = None
+
+    def write_summary() -> None:
+        # Also of a run that was interrupted or failed, for the frames it tracked. It
+        # is written last: this record is what marks a finished run. `video` tells a
+        # video replaced at the same path from the one tracked here.
+        nonlocal summary
+        if stats.quality is None or not outputs["tracks"].exists():
+            return
+        elapsed = time.perf_counter() - started
+        log.info(
+            "%s: %d frames, %d dropped, %.1f s (%.0f fps)",
+            stats.ended if stats.ended in UNFINISHED else "done",
+            stats.frames, stats.dropped, elapsed, stats.frames / max(elapsed, 1e-9),
+        )  # fmt: skip
+        log.debug("tracking: %.2f ms/frame", stats.tracking_ms_per_frame)
+        stats.quality.checks = {**checks, **stats.quality.checks}
+        summary = format_summary(stats.quality)
+        log.info("%s", summary)
+        sidecar = {**provenance, "geometry": stats.geometry}
+        record = {"ended": stats.ended, "inputs": inputs, "video": _stamp(src)}
+        write_sidecar(outputs["summary"], stats.quality, sidecar, run=record)
+        written = ", ".join(p.name for p in outputs.values() if p.exists())
+        log.info("wrote %s in %s", written, folder)
+
     try:
         # What can fail at once does, before the slow search for what the config
         # leaves open: a folder that cannot be written, a stream that cannot connect.
         try:
-            made = _claim(folder, inputs, src)
+            made = _claim(folder, inputs, src, args.force)
         except _Held as exc:
             log.info("%s", exc)
             if view is not None:
@@ -724,8 +759,8 @@ def _track_job(args, config, src, overrides, view, run_log, folders) -> str:
             "spintrack %s: %s (%s%s)",
             __version__, src, size, f", {n} frames" if n else "",
         )  # fmt: skip
-        t0 = time.perf_counter()
-        stats = run(
+        started = time.perf_counter()
+        run(
             cfg,
             source,
             recorders,
@@ -736,37 +771,18 @@ def _track_job(args, config, src, overrides, view, run_log, folders) -> str:
             save_map=outputs.get("map"),
             view=view,
             masks=prepared.masks() if prepared is not None else (),
+            stats=stats,
         )
-        elapsed = time.perf_counter() - t0
     finally:
-        source.close()
-        for rec in recorders:
-            rec.close()
-        if claimed:  # the folder is this run's no longer
-            (folder / RUN_MARKER).unlink(missing_ok=True)
-        if made:
-            _drop_if_empty(folder)
+        try:
+            close_all(source.close, *(r.close for r in recorders), write_summary)
+        finally:
+            if claimed:
+                _release(folder)
+            if made:
+                _drop_if_empty(folder)
     if stats.frames == 0 and stats.ended != "stopped":
         raise OSError(f"{src}: no frame could be read")
-    log.info(
-        "done: %d frames, %d dropped, %.1f s (%.0f fps)",
-        stats.frames, stats.dropped, elapsed, stats.frames / max(elapsed, 1e-9),
-    )  # fmt: skip
-    log.debug("tracking: %.2f ms/frame", stats.tracking_ms_per_frame)
-    summary = None
-    if stats.quality is None:  # stopped before the first frame
-        del outputs["summary"]
-    else:
-        stats.quality.checks = {**checks, **stats.quality.checks}
-        summary = format_summary(stats.quality)
-        log.info("%s", summary)
-        sidecar = {**provenance, "geometry": stats.geometry}
-        # Written last: a summary with this record is what marks a finished run.
-        # `video` tells a video replaced at the same path from the one tracked here.
-        record = {"ended": stats.ended, "inputs": inputs, "video": _stamp(src)}
-        write_sidecar(outputs["summary"], stats.quality, sidecar, run=record)
-    written = ", ".join(p.name for p in outputs.values())
-    log.info("wrote %s in %s", written, outputs["tracks"].parent)
     ended = "stopped" if stats.ended == "stopped" else "done"
     if view is not None:
         view.finish(ended, summary)
@@ -777,14 +793,15 @@ class _Held(Exception):
     """Another run of this host holds the folder, and is tracking that video."""
 
 
-def _claim(folder: Path, inputs: str, src: str) -> bool:
+def _claim(folder: Path, inputs: str, src: str, force: bool) -> bool:
     """Make the run's folder, check it can be written, and hold it with the marker.
 
     The marker (`RUN_MARKER`) is made with `O_EXCL`, so that two copies of one batch
     split the videos between them instead of tracking each twice: a folder another
     live run of this host holds raises `_Held`. `_outputs` has already allowed a
-    marker of a run that is gone to be taken over. Returns whether the folder was
-    made here.
+    marker of a run that is gone to be taken over, and `force` takes over any: a pid
+    that another program has since got looks like a live run. Returns whether the
+    folder was made here.
     """
     import tempfile
 
@@ -810,9 +827,8 @@ def _claim(folder: Path, inputs: str, src: str) -> bool:
             fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
         except FileExistsError:
             held = _marker(folder) or {}
-            if attempt == 2 or (
-                held.get("host") == socket.gethostname() and _alive(held.get("pid"))
-            ):
+            live = held.get("host") == socket.gethostname() and _alive(held.get("pid"))
+            if attempt == 2 or (live and not force):
                 raise _Held(
                     f"{folder} is being tracked by pid {held.get('pid')}; left to it"
                 ) from None
@@ -822,6 +838,13 @@ def _claim(folder: Path, inputs: str, src: str) -> bool:
             handle.write(json.dumps(record) + "\n")
         break
     return made
+
+
+def _release(folder: Path) -> None:
+    """Remove the folder's marker, unless a `--force` run has put its own there."""
+    held = _marker(folder) or {}
+    if (held.get("host"), held.get("pid")) == (socket.gethostname(), os.getpid()):
+        (folder / RUN_MARKER).unlink(missing_ok=True)
 
 
 def _reads(cfg, config: str | None) -> set[Path]:

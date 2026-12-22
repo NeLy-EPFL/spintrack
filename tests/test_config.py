@@ -41,6 +41,15 @@ def test_mistakes_are_errors_that_say_what_was_meant(tmp_path):
         Config.load(tmp_path / "config.txt")
 
 
+def test_a_camera_or_a_url_is_not_a_path_in_the_config_folder(tmp_path):
+    path = tmp_path / "config.toml"
+    url = "rtsp://rig.local/ball"
+    for given, video in (("0", 0), (url, url), ("a.mp4", str(tmp_path / "a.mp4"))):
+        path.write_text(f'video = "{given}"\n')
+        assert Config.load(path).video == video
+        assert Config.load(Config(video=video).save(path)).video == video
+
+
 def test_save_writes_what_load_reads_relative_to_the_new_file(tmp_path):
     cfg = Config.load(SAMPLE)
     cfg.mask.ignore = [[(1, 2), (3, 4), (5, 7)]]
