@@ -42,6 +42,8 @@ class RunStats:
     wall_s: float = 0.0
     tracking_s: float = 0.0
     total: int | None = None  # frames the run will see, when the source knows
+    # How the run ended: "end" of the source, "max_frames", or "stopped" by the view.
+    ended: str | None = None
     quality: RunQuality | None = None
     geometry: dict | None = None  # the final ball geometry, for the sidecar
 
@@ -146,7 +148,8 @@ def run(
     the run early, as Ctrl-C does.
 
     Each recorder gets the ball's path (`Tracker.ball_columns`) when the run ends, also
-    when it ends in an error or Ctrl-C.
+    when it ends in an error or Ctrl-C. A video that ends before the frames its
+    container lists is warned about, and said so in the quality checks (`video`).
 
     `two_pass_source` opens the same recording a second time: the ball is mapped in a
     throwaway first pass and this run starts from that map, so the opening frames are
@@ -189,6 +192,7 @@ def run(
         ball = tracker.ball_columns()
         for rec in recorders:
             rec.write_ball(ball)
+    video = _ended(stats, source, max_frames, view)
     if per_frame:
         frames, ts, ok, cost, iters, sources, w_cam = zip(*per_frame, strict=True)
         fps = source.fps if source.fps and source.fps > 0 else cfg.camera.fps
@@ -210,9 +214,29 @@ def run(
         walking = walking_check(tracked @ tracker.cam_to_lab.T, cfg.camera.position_deg)
         if walking is not None:
             stats.quality.checks["walking"] = walking
+        if video is not None:
+            stats.quality.checks["video"] = video
     if save_map:
         tracker.save_map(save_map)
     return stats
+
+
+def _ended(stats: RunStats, source, max_frames, view) -> str | None:
+    """Set `stats.ended`; the line for a video that ended short of its length."""
+    listed = getattr(source, "n_frames", None)
+    if view is not None and view.stop_requested:
+        stats.ended = "stopped"
+        of = f" of {listed}" if listed else ""
+        return f"stopped after {stats.frames}{of} frames"
+    if max_frames is not None and stats.frames >= max_frames:
+        stats.ended = "max_frames"
+        return None
+    stats.ended = "end"
+    if not listed or stats.frames >= listed:
+        return None
+    line = f"ended after {stats.frames} of the {listed} frames it lists"
+    log.warning("the video %s: is it cut short?", line)
+    return line
 
 
 def _track(tracker, source, recorders, max_frames, progress, debug=None, view=None):

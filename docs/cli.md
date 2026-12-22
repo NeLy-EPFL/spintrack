@@ -27,6 +27,8 @@ The ball, the field of view and the camera position come from the config (`-c`) 
 
 Each video gets a folder, `NAME_spintrack` next to it (or `--out`), with `tracks.parquet`, `summary.json`, `log.txt` and `config.toml`, the config as run. The live view, whose link is printed first, shows the run as it goes.
 
+Running the same command again skips the videos it finished and tracks again those it did not (interrupted, failed or stopped). A video an earlier run finished with other settings is refused unless `--force`. One that fails leaves the others to run, and the exit status is 1.
+
 **Usage**:
 
 ```console
@@ -42,7 +44,8 @@ $ spintrack run [OPTIONS] [videos]...
 * `-c, --config CONFIG`: A config (`.toml`) to start from, such as one `spintrack gui` saved.
 * `--set KEY=VALUE`: Set a config key, such as `tracking.window_px=80` or `camera.position_deg=0,180,0`; `none` restores its default. Repeatable.
 * `-o, --out DIR`: The output folder, for one video (default: `NAME_spintrack` next to it).
-* `--force`: Replace the outputs of an earlier run.
+* `--force`: Track again a video an earlier run finished, replacing its outputs.
+* `--dry-run`: Say what each video's run would do, and check its config and video, without tracking.
 * `--two-pass`: Map the ball in a first pass, then re-track from that map.
 * `--max-frames N`: Stop after N frames.  [x>=1]
 * `--debug-video`: Also write an annotated video, `debug.mp4` (`--set output.debug_video=true`).

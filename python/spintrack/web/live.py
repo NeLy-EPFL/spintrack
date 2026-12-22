@@ -180,7 +180,10 @@ class LiveView:
                 self._capture_map(scene)
 
     def finish(self, state: str, summary: str | None = None) -> None:
-        """The video ended: "done", "stopped" or "failed" (`summary` says why)."""
+        """The video ended: "done", "stopped", "skipped" or "failed".
+
+        `summary` is the run's summary, or why it failed or was skipped.
+        """
         with self._lock:
             if self._scene is not None:
                 self._capture_frame(self._scene)

@@ -31,7 +31,7 @@ Every key, with its default where it has one:
 | `camera.azimuth_deg` | | which side the camera films from, when nothing above says: 180 behind the animal, 0 in front, 90 at its right, -90 at its left; required then |
 | `ball.rim` | detected | points on the ball's rim, `[x, y]` in image pixels |
 | `mask.ignore` | `[]` | polygons to ignore, each a list of `[x, y]` pixels ([below](#mask-the-animal)) |
-| `tracking.window_px` | `60` | the side of the square tracking window |
+| `tracking.window_px` | `60` | the side of the square tracking window, at most 1024 |
 | `tracking.global_search` | `false` | relocalize against the whole map when the local solve fails |
 | `tracking.max_bad_frames` | | restart tracking after this many lost frames in a row; never when missing |
 | `tracking.max_step_rad` | `0.35` | the largest rotation accepted in one frame |

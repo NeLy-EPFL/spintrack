@@ -9,6 +9,7 @@ fitting.
 from __future__ import annotations
 
 import json
+import os
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -48,7 +49,15 @@ class RunQuality:
 
 
 # The `checks` entries the terminal block shows, in order; the sidecar keeps them all.
-SUMMARY_CHECKS = ("ball", "vfov", "camera position", "walking", "ball moved", "radius")
+SUMMARY_CHECKS = (
+    "video",
+    "ball",
+    "vfov",
+    "camera position",
+    "walking",
+    "ball moved",
+    "radius",
+)
 # Net walking, in ball radii, below which its direction says nothing of the camera: on
 # 48 lab trials with the camera's azimuth measured, one walked 5 radii 106 deg away
 # from its body axis, while those over 10 radii stayed within 25 deg of it.
@@ -273,15 +282,23 @@ def format_summary(q: RunQuality) -> str:
     return "\n".join(lines)
 
 
-def write_sidecar(path: str | Path, q: RunQuality, provenance: dict) -> Path:
-    """Write the run's JSON summary to `path`; returns the path written."""
+def write_sidecar(
+    path: str | Path, q: RunQuality, provenance: dict, *, run: dict | None = None
+) -> Path:
+    """Write the run's JSON summary to `path`; returns the path written.
+
+    `run` is how the run ended and what it was asked (`spintrack run` records them, to
+    know a finished run when it is asked again). The file is written whole or not at
+    all: to `<path>.partial` first, then moved to `path`.
+    """
     from spintrack import __version__
 
     path = Path(path)
-    payload = {
-        "spintrack": __version__,
-        "provenance": provenance,
-        "quality": asdict(q),
-    }
-    path.write_text(json.dumps(payload, indent=2, default=float) + "\n")
+    payload: dict[str, object] = {"spintrack": __version__}
+    if run is not None:
+        payload["run"] = run
+    payload |= {"provenance": provenance, "quality": asdict(q)}
+    partial = path.with_name(path.name + ".partial")
+    partial.write_text(json.dumps(payload, indent=2, default=float) + "\n")
+    os.replace(partial, path)
     return path

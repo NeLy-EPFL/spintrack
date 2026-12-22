@@ -295,16 +295,23 @@ class GuiSession:
             serial=None,
             print=False,
             verbose=False,
+            dry_run=False,
+            n_videos=1,
         )
         view = self._page
         view.stop_requested = False
         self.full_run = {"state": "tracking", "folder": str(self._folder())}
         self._set_busy("tracking the whole video")
         view.video(self.src)
-        ok = _run_job(args, str(path), self.src, [], view)
+        ended = _run_job(args, str(path), self.src, [], view)
         stopped = view.stop_requested
         view.stop_requested = False
-        state = "stopped" if stopped else "done" if ok else "failed"
+        # `_run_job` says how the run ended: "done", "stopped", "skipped" or
+        # "failed"; anything else is a failure.
+        if stopped:
+            state = "stopped"
+        else:
+            state = ended if ended in ("done", "stopped", "skipped") else "failed"
         self.full_run = {"state": state, "folder": str(self._folder())}
         self.hold = True
 
@@ -456,7 +463,10 @@ class GuiSession:
             if self.cfg.camera.to_animal() is None:
                 raise HTTPException(409, "say where the camera sits first")
             folder = self._folder()
-            if (folder / "tracks.parquet").exists() and not body.overwrite:
+            # A run that did not finish is replaced, as `spintrack run` replaces it.
+            from spintrack.cli import _finished_run
+
+            if _finished_run(folder) is not None and not body.overwrite:
                 raise HTTPException(409, f"{folder} holds an earlier run")
             self._schedule("track", overwrite=body.overwrite)
             return {"folder": str(folder)}

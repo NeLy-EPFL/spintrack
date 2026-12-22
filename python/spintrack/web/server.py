@@ -70,14 +70,19 @@ def build_app(view: LiveView, controls=None, token: str | None = None) -> FastAP
 
 
 def _bind(host: str, port: int | None) -> socket.socket:
+    """A socket listening on `host`, at `port` or the next free port after it."""
     first = port or FIRST_PORT
     ports = range(first, min(first + PORTS, 65536))
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
     for p in ports:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock = socket.socket(family, socket.SOCK_STREAM)
         if os.name != "nt":  # as uvicorn binds: a port in TIME_WAIT is reusable
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             sock.bind((host, p))
+            # Listening takes the port: `SO_REUSEADDR` lets another process bind it
+            # until one of them listens, which uvicorn does only once it has started.
+            sock.listen()
         except OSError:
             sock.close()
             continue
@@ -118,4 +123,6 @@ def serve(
 
     # Bound to every interface, the page is reached by this machine's name.
     shown = socket.gethostname() if host in ("", "0.0.0.0", "::") else host
+    if ":" in shown:  # an IPv6 address, which a URL brackets
+        shown = f"[{shown}]"
     return f"http://{shown}:{sock.getsockname()[1]}/?token={token}", stop

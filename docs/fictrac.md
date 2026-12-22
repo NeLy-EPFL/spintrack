@@ -119,4 +119,4 @@ FicTrac's tracking window also stays where the config put it. When the ball move
 - The lab frame is x forward, y left, z up rather than FicTrac's y right, z down, so in `tracks.parquet` the lab rotations' y and z, and the path's y, heading, direction and sideways motion, have the opposite sign. The streams keep FicTrac's.
 - Column 5 is a photometric residual, not FicTrac's matching error; columns 12-14 start at 0 rather than at `c2a_r`; column 22 holds the video position on the first row too. See [output.md](output.md#differences-from-fictracs-output).
 - The surface map is an equi-angular cubemap rather than FicTrac's equal-area grid. FicTrac sphere-map PNGs load and are converted.
-- Each run writes one folder: the records as Parquet with named columns, a summary of the run's quality, the run's log and the config as run. It refuses to overwrite an earlier run's files without `--overwrite`.
+- Each run writes one folder: the records as Parquet with named columns, a summary of the run's quality, the run's log and the config as run. It does not replace a finished run's files without `--force`.

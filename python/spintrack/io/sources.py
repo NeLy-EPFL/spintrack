@@ -65,6 +65,9 @@ class VideoSource:
             self._container = av.open(self._path)
         except av.error.FFmpegError as exc:
             raise OSError(f"could not open video {path!s}") from exc
+        if not self._container.streams.video:
+            self._container.close()
+            raise OSError(f"{path!s} has no video stream")
         stream = self._container.streams.video[0]
         self.width = stream.codec_context.width
         self.height = stream.codec_context.height

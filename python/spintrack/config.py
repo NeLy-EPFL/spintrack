@@ -66,7 +66,7 @@ class _Table(BaseModel):
 class CameraConfig(_Table):
     """The lens, and where the camera sits around the animal."""
 
-    # Vertical field of view; None until `spintrack calibrate --auto` fits it.
+    # Vertical field of view; None until a run fits it from the recording.
     vfov_deg: float | None = Field(None, gt=0)
     fisheye: bool = False  # an equidistant (f-theta) lens rather than a pinhole
     fps: float | None = Field(None, gt=0)  # for a source that does not report one
@@ -133,7 +133,9 @@ class MaskConfig(_Table):
 
 
 class TrackingConfig(_Table):
-    window_px: int = Field(60, gt=0)  # side of the square tracking window
+    # Side of the square tracking window; the cap keeps a typo (12000 for 120) from
+    # allocating gigabytes a frame.
+    window_px: int = Field(60, gt=0, le=1024)
     global_search: bool = False  # relocalize against the whole map when lost
     # Lost frames in a row before tracking restarts; None: never.
     max_bad_frames: int | None = Field(None, ge=0)
@@ -153,7 +155,11 @@ class OutputConfig(_Table):
     name: str | None = None  # the output folder is NAME_spintrack; default the video's
     debug_video: bool = False  # also write debug.mp4
     debug_axes: bool = True  # draw the ball's and the animal's axes in debug.mp4
-    debug_codec: str = "h264"
+    # The codecs `debug_video.FOURCC` and `debug_video.AV_CODEC` write; a name they
+    # do not hold would silently write MPEG-4 Part 2.
+    debug_codec: typing.Literal[
+        "h264", "avc1", "hevc", "h265", "vp9", "mp4v", "xvid", "mjpg", "raw"
+    ] = "h264"
 
 
 class StreamConfig(_Table):
@@ -161,6 +167,11 @@ class StreamConfig(_Table):
 
     udp: str | None = Field(None, pattern=r"^.*:\d+$")  # HOST:PORT
     serial: str | None = Field(None, pattern=r"^[^:]+(:\d+)?$")  # PORT[:BAUD]
+
+    @field_validator("udp")
+    @classmethod
+    def _port(cls, udp):
+        return None if udp is None else check_address(udp)
 
 
 class Config(_Table):
@@ -213,6 +224,14 @@ class Config(_Table):
         header = "".join(f"{c}\n" for c in comments) + ("\n" if comments else "")
         path.write_text(header + _toml(data), "utf-8")
         return path
+
+
+def check_address(spec: str) -> str:
+    """`spec` if it is HOST:PORT with a port from 1 to 65535; raises `ValueError`."""
+    port = spec.rpartition(":")[2]
+    if not (port.isdigit() and 0 < int(port) < 65536):
+        raise ValueError(f"{spec!r} is not HOST:PORT with a port from 1 to 65535")
+    return spec
 
 
 def is_override(arg: str) -> bool:

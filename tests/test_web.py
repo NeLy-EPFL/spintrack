@@ -1,6 +1,8 @@
 """The page of `spintrack run` and `spintrack gui`: what it serves, and when."""
 
+import json
 import logging
+import socket
 import threading
 import time
 import tomllib
@@ -16,7 +18,7 @@ from spintrack.pipeline import RunStats
 from spintrack.tracker import Tracker
 from spintrack.web.gui import GuiSession
 from spintrack.web.live import LiveView
-from spintrack.web.server import build_app
+from spintrack.web.server import _bind, build_app
 
 SAMPLE = Path(__file__).parents[1] / "examples" / "sample" / "config.toml"
 
@@ -68,6 +70,51 @@ def test_run_prints_the_live_view_link_and_stops_serving(tmp_path, caplog):
     # The log.txt is the run's, without the link.
     lines = (tmp_path / "out" / "log.txt").read_text().splitlines()
     assert not any(line.startswith("live view:") for line in lines)
+
+
+def test_the_pages_stop_ends_a_batch_as_ctrl_c_does(tmp_path, monkeypatch):
+    frame = LiveView.frame
+
+    def frame_then_stop(self, *args):
+        frame(self, *args)
+        self.request_stop()
+
+    monkeypatch.setattr(LiveView, "frame", frame_then_stop)
+    videos = []
+    for name in ("a.mp4", "b.mp4"):
+        (tmp_path / name).symlink_to(SAMPLE.parent / "sample.mp4")
+        videos.append(str(tmp_path / name))
+    argv = ["run", *videos, "-c", str(SAMPLE), "--max-frames", "20"]
+    assert main(argv) == 130
+    assert not (tmp_path / "b_spintrack").exists()
+    summary = json.loads((tmp_path / "a_spintrack" / "summary.json").read_text())
+    assert summary["run"]["ended"] == "stopped"
+    # Run again, the command tracks the stopped video again, and the one left.
+    monkeypatch.setattr(LiveView, "frame", frame)
+    assert main([*argv, "--no-live"]) == 0
+    for name in "ab":
+        folder = tmp_path / f"{name}_spintrack"
+        summary = json.loads((folder / "summary.json").read_text())
+        assert summary["run"]["ended"] == "max_frames"
+
+
+def test_runs_started_together_get_ports_of_their_own():
+    first = _bind("127.0.0.1", None)
+    second = _bind("127.0.0.1", first.getsockname()[1])
+    try:
+        assert second.getsockname()[1] != first.getsockname()[1]
+    finally:
+        first.close()
+        second.close()
+    try:  # and the IPv6 loopback, where the machine has one
+        probe = socket.socket(socket.AF_INET6)
+        probe.bind(("::1", 0))
+        probe.close()
+    except OSError:
+        return
+    sock = _bind("::1", None)
+    assert sock.family == socket.AF_INET6
+    sock.close()
 
 
 @pytest.fixture
@@ -126,3 +173,36 @@ def test_gui_tracks_the_clip_until_it_quits(gui):
     client.post("/api/quit?token=t")
     loop.join(timeout=10)
     assert not loop.is_alive()
+
+
+def test_the_gui_tracks_the_whole_video(tmp_path):
+    """The page's "Track whole video" runs `spintrack run` on it, to the end."""
+    video = tmp_path / "cut.mp4"  # the sample's first frames: a run of a few seconds
+    video.write_bytes((SAMPLE.parent / "sample.mp4").read_bytes()[:150_000])
+    session = GuiSession(str(SAMPLE), str(video), [], tmp_path / "rig.toml")
+    view = LiveView("gui")
+    client = TestClient(build_app(view, session, token="t"))
+    loop = threading.Thread(target=session.serve, args=(view,))
+    try:
+        response = client.post("/api/track?token=t", json={"overwrite": False})
+        assert response.status_code == 200
+        loop.start()
+        run = None
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            run = client.get("/api/state?token=t").json()["gui"]["full_run"]
+            if run and run["state"] != "tracking":
+                break
+            time.sleep(0.1)
+        assert run["state"] == "done", run
+        folder = tmp_path / "cut_spintrack"
+        assert (folder / "tracks.parquet").exists()
+        assert json.loads((folder / "summary.json").read_text())["run"]["ended"]
+        # The folder holds a finished run now: tracking it again is refused.
+        again = client.post("/api/track?token=t", json={"overwrite": False})
+        assert again.status_code == 409
+    finally:
+        client.post("/api/quit?token=t")
+        loop.join(timeout=10)
+        session.close()
+        view.close()

@@ -23,7 +23,7 @@ The three tools are each installed on their own with `uv tool install`, and a us
 
 - The root takes only `--version`. Every command takes `-v`/`--verbose`: debug logging and a full traceback; without it an error is one line. Exit codes: 0 success, 1 failure, 2 usage error, 130 on Ctrl-C.
 - Positional arguments are what the command works on: videos, projects, recordings, a rig directory. A settings file is `-c`/`--config`. `--set KEY=VALUE`, repeatable, overrides one config key by its dotted path: the value is read as TOML, a list may drop its brackets, `none` restores the default, and an unknown key is an error that names it. Named shortcuts (`--device`, `--fps`) cover the keys changed every day.
-- `-o`/`--out` says where outputs go, `--force` replaces existing ones, and `--dry-run` checks without running.
+- `-o`/`--out` says where outputs go, `--force` replaces existing ones, and `--dry-run` checks without running. Work a run did not finish is done again without `--force`; only what finished, and files no run wrote, are kept from it.
 - A command that serves a page takes `--host` (default 127.0.0.1), `--port` (the next free port when it is taken) and `--no-browser`. The page a long-running command serves while it works is its live view; `--no-live` turns it off.
 - `doctor` reports what the installation can do, `--json` for scripts and `--check` to fail on warnings too. It never opens hardware or downloads anything.
 - `docs/cli.md` is generated from the app, and a test fails when it is stale.

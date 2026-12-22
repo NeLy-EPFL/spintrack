@@ -246,6 +246,16 @@ class Prepared:
         )
 
 
+def check_config(cfg: Config) -> None:
+    """Raise `ValueError` for what `complete_config` refuses before any slow work.
+
+    `spintrack run --dry-run` calls it, so that a config a run fails at at once is
+    not reported as one it would track.
+    """
+    if not _position_given(cfg):
+        raise ValueError(NO_POSITION)
+
+
 def complete_config(
     cfg: Config, src_spec, *, require_position: bool = True
 ) -> Prepared | None:
@@ -257,8 +267,8 @@ def complete_config(
     camera = cfg.camera
     if cfg.ball.rim and camera.vfov_deg is not None and camera.to_animal() is not None:
         return None
-    if require_position and not _position_given(cfg):
-        raise ValueError(NO_POSITION)
+    if require_position:
+        check_config(cfg)
     prepared = prepare_config(cfg, src_spec)
     if require_position and camera.to_animal() is None:
         raise ValueError(NO_POSITION)

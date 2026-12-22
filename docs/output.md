@@ -88,7 +88,7 @@ df = pl.read_parquet("sample_spintrack/tracks.parquet")
 units = json.loads(pl.read_parquet_metadata("sample_spintrack/tracks.parquet")["units"])
 ```
 
-The file is written when the run ends, also when it ends in an error or is stopped by Ctrl-C, SIGTERM or SIGHUP; a run killed with SIGKILL leaves none.
+The file is written when the run ends, also when it ends in an error or is stopped by Ctrl-C, SIGTERM or SIGHUP; a run killed with SIGKILL leaves none. Such a run writes no `summary.json`, which a finished run writes last: a folder without one holds a run that did not finish, and running the same command again tracks its video again. While it tracks, a run holds its folder with `run.lock`, which names the machine and the process: a second copy of the same batch leaves that video to it and takes the next, and a folder whose run is gone is taken over. A folder holding files no run wrote is never replaced; it is refused.
 
 ## The streamed line
 
@@ -96,10 +96,11 @@ The file is written when the run ends, also when it ends in an error or is stopp
 
 ## The summary
 
-`summary.json` holds the version (`spintrack`) and two sections:
+`summary.json` holds the version (`spintrack`) and three sections:
 
+- `run`: how the run ended (`ended`: `end` of the video, `max_frames`, or `stopped` from the live view), and `inputs`, a fingerprint of the config and the options it was given, by which running the same command again knows the video is done.
 - `provenance`: the config, the command line's `overrides` and the source; where the field of view (`vfov`), the ball and the camera position came from (`config`, `command line`, `detected`, `estimated` or `assumed`, with what the detection or the animal's silhouette measured); and `geometry`: the ball's image circle (`center_px`, `radius_px`), the window size, and the follower's record (`radius_measured_px`, the moves as `[start, end, px]` in `episodes`, `stopped_at`).
-- `quality`: `n_frames`, `n_tracked`, `n_dropped`; cost percentiles (`cost_median`, `cost_p90`, `cost_p99`) and solver iterations; `sources`, how many frames were solved against the map, the previous frame, by global search or by a reset; `map_coverage`, the fraction of the ball mapped; the hard-tracking `episodes`; and `checks`, the terminal summary's lines.
+- `quality`: `n_frames`, `n_tracked`, `n_dropped`; cost percentiles (`cost_median`, `cost_p90`, `cost_p99`) and solver iterations; `sources`, how many frames were solved against the map, the previous frame, by global search or by a reset; `map_coverage`, the fraction of the ball mapped; the hard-tracking `episodes`; and `checks`, the terminal summary's lines, among them `video` when the video ended before the frames its container lists or was stopped.
 
 ## Differences from FicTrac's output
 

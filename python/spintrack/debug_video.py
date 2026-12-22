@@ -561,6 +561,14 @@ class DebugVideoWriter:
 
     # ----- OpenCV -----
     def _open_opencv(self) -> None:
+        if self.codec not in FOURCC and self.codec not in AV_CODEC:
+            # The config refuses such a name; only a caller of its own can get here.
+            log.warning(
+                "unknown debug_codec %r (h264, avc1, hevc, h265, vp9, mp4v, xvid, "
+                "mjpg or raw); writing %s as MPEG-4 Part 2",
+                self.codec,
+                self.path,
+            )
         fourcc = FOURCC.get(self.codec, "mp4v")
         writer = cv2.VideoWriter(
             str(self.path), cv2.VideoWriter.fourcc(*fourcc), self.fps, self.size

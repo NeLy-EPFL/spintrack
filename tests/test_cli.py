@@ -69,8 +69,8 @@ def test_cli_run_measures_a_known_rotation(tmp_path):
     assert np.isclose(dat[-1, 16], (-dat[1:, 7].sum()) % (2 * np.pi), atol=1e-6)
 
 
-def test_overrides_change_the_config_and_name_a_wrong_key(tmp_path, caplog):
-    """`--set` goes over the config; a typo is an error with a suggestion."""
+def test_overrides_change_the_config_and_name_a_wrong_key(tmp_path, capsys):
+    """`--set` goes over the config; a typo is a usage error with a suggestion."""
     path = tmp_path / "config.toml"
     path.write_text(
         'video = "ball.mp4"\n\n[camera]\nvfov_deg = 40\nrotation = [0, 1, 0]\n'
@@ -84,10 +84,11 @@ def test_overrides_change_the_config_and_name_a_wrong_key(tmp_path, caplog):
     assert cfg.tracking.window_px == 80 and cfg.camera.vfov_deg == 40
     cfg, _ = open_config(path, overrides=["output.name=2024", "ball.rim=none"])
     assert cfg.output.name == "2024" and cfg.ball.rim == []
-    with caplog.at_level(logging.ERROR, logger="spintrack"):
-        argv = ["run", str(tmp_path / "ball.mp4"), "--set", "tracking.windw_px=80"]
-        assert main([*argv, "--no-live"]) == 1
-    assert "did you mean tracking.window_px?" in caplog.records[-1].getMessage()
+    argv = ["run", str(tmp_path / "ball.mp4"), "--set", "tracking.windw_px=80"]
+    assert main([*argv, "--no-live"]) == 2
+    assert "did you mean tracking.window_px?" in _plain(capsys.readouterr().err)
+    # So is a stream's port out of range, which would fail only at the first record.
+    assert main(["run", "clip.mp4", "--udp", "localhost:70000"]) == 2
 
 
 def run_sample(out, *extra):
@@ -108,9 +109,12 @@ def test_run_names_its_outputs_and_keeps_them(tmp_path):
     lines = (tmp_path / "log.txt").read_text().splitlines()
     assert lines[0].startswith("spintrack ") and "run quality" in "\n".join(lines)
     assert lines[-1].startswith("wrote tracks.parquet")
-    # A second run refuses to replace them, unless asked to.
+    # Asked the same again, a second run leaves them be; asked otherwise, it
+    # refuses to replace them unless forced.
     before = (tmp_path / "tracks.parquet").stat().st_mtime_ns
-    assert run_sample(tmp_path) == 1
+    assert run_sample(tmp_path, "--debug-video") == 0
+    assert (tmp_path / "tracks.parquet").stat().st_mtime_ns == before
+    assert run_sample(tmp_path) == 1  # without the debug video: other settings
     assert (tmp_path / "tracks.parquet").stat().st_mtime_ns == before
     assert run_sample(tmp_path, "--force") == 0
 
