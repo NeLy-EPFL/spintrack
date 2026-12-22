@@ -29,12 +29,12 @@ dependencies = [
     "numpy>=2.5",
     "opencv-python-headless>=5.0",
     # pillow, torch, torchvision and transformers run SAM 3 (spintrack.segment).
-    "pillow>=12.3",
+    "pillow>=13.0",
     "polars>=2.0",
     "pydantic>=2.14",
     "torch>=2.14",
     "torchvision>=0.29",
-    "transformers>=5.19",
+    "transformers>=5.25",
     # The `spintrack` command line (spintrack.cli), imported only when it runs.
     "typer>=0.27",
     "uvicorn[standard]>=0.54",

@@ -75,7 +75,7 @@ FOURCC = {
 }
 
 # `debug_codec` -> (PyAV encoder, encoder options) for the codecs OpenCV cannot write.
-AV_CODEC: dict[str, tuple[str, dict[str, object]]] = {
+AV_CODEC: dict[str, tuple[str, dict[str, str]]] = {
     "h264": ("libx264", {"preset": "veryfast", "crf": "20"}),
     "avc1": ("libx264", {"preset": "veryfast", "crf": "20"}),
     "hevc": ("libx265", {"preset": "veryfast", "crf": "24"}),
@@ -542,13 +542,14 @@ class DebugVideoWriter:
                 encoder, rate=Fraction(self.fps).limit_denominator(65535)
             )
             assert isinstance(stream, av.VideoStream)  # a video encoder's stream
-            stream.width = w + self._pad[0]
-            stream.height = h + self._pad[1]
-            stream.pix_fmt = "yuv420p"
-            stream.options = options
+            context = stream.codec_context
+            context.width = w + self._pad[0]
+            context.height = h + self._pad[1]
+            context.pix_fmt = "yuv420p"
+            context.options = dict(options)
             # encode on other cores while tracking continues: ~1.4x over slice
             # threading, and over piping raw frames to a system ffmpeg
-            stream.thread_type = "FRAME"
+            context.thread_type = "FRAME"
         except (av.FFmpegError, ValueError) as exc:  # pragma: no cover
             if container is not None:
                 container.close()

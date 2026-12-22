@@ -46,8 +46,9 @@ def test_an_avi_with_b_frames_is_timed_and_sought_by_frame_count(tmp_path):
             stream = out.add_stream("libx264", rate=50)
         except av.error.FFmpegError, ValueError:
             pytest.skip("no H.264 encoder")
-        stream.width, stream.height, stream.pix_fmt = 64, 48, "yuv420p"
-        stream.options = {"bf": "2", "x264-params": "keyint=25:scenecut=0"}
+        context = stream.codec_context
+        context.width, context.height, context.pix_fmt = 64, 48, "yuv420p"
+        context.options = {"bf": "2", "x264-params": "keyint=25:scenecut=0"}
         for i in range(80):
             image = np.zeros((48, 64, 3), np.uint8)
             image[:, i % 64] = 255  # a bar that moves one column a frame

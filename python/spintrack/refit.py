@@ -421,8 +421,9 @@ class CenterWatch:
 
     def _filter(self, frame: int, gray) -> None:
         """Measure, then update the resting filter or the track being followed."""
-        assert self.reference_px is not None  # set by `_take_reference`
         seen = self._measure(frame, gray)
+        # both set by `_take_reference`
+        assert self.pos is not None and self.reference_px is not None
         if seen is None and self._doubtful is not None and not self.following:
             # A look refused only for its residual seeds nothing, so a look that climbs
             # the animal cannot build on it, but it counts towards a move: a ball that

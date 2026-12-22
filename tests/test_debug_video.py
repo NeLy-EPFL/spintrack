@@ -27,9 +27,9 @@ def probe(path):
         frames = sum(1 for _ in container.decode(video=0))
     return (
         stream.codec_context.name,
-        stream.pix_fmt,
-        stream.width,
-        stream.height,
+        stream.codec_context.pix_fmt,
+        stream.codec_context.width,
+        stream.codec_context.height,
         frames,
     )
 

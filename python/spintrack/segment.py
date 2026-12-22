@@ -62,6 +62,7 @@ def _model():
         except OSError as exc:  # unreachable, no access, offline and not cached
             errors.append(f"{repo}: {str(exc).splitlines()[0]}")
             continue
+        # pyrefly: ignore[bad-argument-type]
         return model.to(device).eval(), processor, device, dtype
     raise SegmenterUnavailable("cannot load SAM 3: " + "; ".join(errors))
 

@@ -161,7 +161,7 @@ def temporal_stats(
             )
         kept.append(image.astype(np.uint8, copy=False))
         value = image.astype(np.float32)
-        if mean is None:
+        if mean is None or m2 is None:
             mean, m2 = value, np.zeros_like(value)
             continue
         delta = value - mean

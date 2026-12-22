@@ -106,7 +106,7 @@ class VideoSource:
 
     def _use(self, stream, frames) -> None:
         # Frame-threaded decoding: the decoder, not the tracker, bounds a batch run.
-        stream.thread_type = "AUTO"
+        stream.codec_context.thread_type = "AUTO"
         self._stream, self._frames = stream, frames
 
     def seek(self, index: int) -> None:

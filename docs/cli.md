@@ -37,7 +37,7 @@ $ spintrack run [OPTIONS] [videos]...
 
 **Arguments**:
 
-* `videos...`: Videos or camera indices, or configs (`.toml`) that name their video.
+* `videos... <list[str]>`: Videos or camera indices, or configs (`.toml`) that name their video.
 
 **Options**:
 
@@ -74,7 +74,7 @@ $ spintrack gui [OPTIONS] [video]
 
 **Arguments**:
 
-* `video`: The video or camera index, or a config (`.toml`) that names its video.
+* `video <str>`: The video or camera index, or a config (`.toml`) that names its video.
 
 **Options**:
 
